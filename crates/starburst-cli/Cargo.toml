@@ -1,0 +1,11 @@
+[package]
+name = "starburst-cli"
+version = "0.1.0"
+edition = "2021"
+description = "CLI tool for controlling StarBurst Technologies relays on Particle Boron LTE"
+
+[dependencies]
+clap = { version = "4", features = ["derive", "env"] }
+starburst-core = { path = "../starburst-core" }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

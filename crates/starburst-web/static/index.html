@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StarBurst Technologies — Relay Controller</title>
+  <style>
+    :root {
+      --bg: #0b1018;
+      --surface: #121a26;
+      --surface-elevated: #182334;
+      --border: #243247;
+      --text: #e8eef7;
+      --muted: #8fa3bd;
+      --accent: #00a8e0;
+      --on: #22c55e;
+      --on-bg: rgba(34, 197, 94, 0.14);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .badges {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+    }
+    .badge.live { color: var(--on); border-color: rgba(34, 197, 94, 0.4); background: var(--on-bg); }
+    .badge.mock { color: var(--warn); border-color: rgba(245, 158, 11, 0.4); background: var(--warn-bg); }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .device-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      color: var(--muted);
+      background: var(--surface);
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .toolbar-actions { display: flex; gap: 8px; }
+
+    button {
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--text);
+      padding: 9px 14px;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover { border-color: #3a506e; background: #1e2c42; }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    button.btn-danger {
+      background: var(--danger-bg);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+    button.btn-danger:hover { background: rgba(239, 68, 68, 0.24); }
+
+    button.btn-on {
+      background: var(--on-bg);
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #86efac;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card.active {
+      border-color: rgba(34, 197, 94, 0.55);
+      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.18), 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .ch-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .card-title {
+      margin: 3px 0 0;
+      font-size: 0.98rem;
+      font-weight: 600;
+    }
+
+    .state-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: #1b2636;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .state-pill.on {
+      background: var(--on-bg);
+      color: var(--on);
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .pulse-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .pulse-row span {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-right: auto;
+    }
+    .pulse-row button {
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      border-radius: 8px;
+    }
+
+    .log-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .log-panel h2 {
+      margin: 0 0 10px;
+      font-size: 0.86rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .log-list {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      color: #c6d4e6;
+      max-height: 180px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .log-entry { padding: 3px 0; border-bottom: 1px solid rgba(36, 50, 71, 0.5); }
+    .log-entry.err { color: #fca5a5; }
+    .log-time { color: var(--muted); margin-right: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>StarBurst Technologies</h1>
+        <p>Fiber &amp; Copper Channel Relay Controller (Particle Boron LTE)</p>
+      </div>
+      <div class="badges">
+        <span id="batBadge" class="badge">Battery: —</span>
+        <span id="modeBadge" class="badge"><span class="dot"></span>Connecting…</span>
+        <span id="connBadge" class="badge"><span class="dot"></span>Status</span>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div id="deviceId" class="device-id">Device: —</div>
+      <div class="toolbar-actions">
+        <button id="refreshBtn" type="button">Refresh</button>
+        <button id="allOffBtn" class="btn-danger" type="button">All Off</button>
+      </div>
+    </div>
+
+    <div id="relayGrid" class="grid"></div>
+
+    <section class="log-panel">
+      <h2>Command Log</h2>
+      <div id="logList" class="log-list"></div>
+    </section>
+  </div>
+
+  <script>
+    const relayGrid = document.getElementById('relayGrid');
+    const batBadge = document.getElementById('batBadge');
+    const modeBadge = document.getElementById('modeBadge');
+    const connBadge = document.getElementById('connBadge');
+    const deviceIdEl = document.getElementById('deviceId');
+    const logList = document.getElementById('logList');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const allOffBtn = document.getElementById('allOffBtn');
+
+    let lastStatus = null;
+    let busy = false;
+    const pulseEnds = {};
+
+    function setBusy(isBusy, label = 'Sending to Boron LTE…') {
+      busy = isBusy;
+      for (const b of document.querySelectorAll('button')) {
+        b.disabled = isBusy;
+      }
+      if (isBusy) {
+        connBadge.className = 'badge mock';
+        connBadge.innerHTML = `<span class="dot"></span>${label}`;
+      } else if (lastStatus) {
+        connBadge.className = 'badge ' + (lastStatus.connected ? 'live' : '');
+        connBadge.innerHTML = `<span class="dot"></span>${lastStatus.connected ? 'Connected' : 'Offline'}`;
+      }
+    }
+
+    function addLog(message, isError = false) {
+      const entry = document.createElement('div');
+      entry.className = 'log-entry' + (isError ? ' err' : '');
+      const time = new Date().toLocaleTimeString();
+      entry.innerHTML = `<span class="log-time">[${time}]</span>${message}`;
+      logList.prepend(entry);
+    }
+
+    function renderStatus(status) {
+      lastStatus = status;
+      deviceIdEl.textContent = `Boron LTE: ${status.device_id}`;
+
+      const isMock = status.transport === 'mock';
+      modeBadge.className = 'badge ' + (isMock ? 'mock' : 'live');
+      modeBadge.innerHTML = `<span class="dot"></span>${isMock ? 'Simulation Mode' : 'Live LTE Cloud'}`;
+
+      connBadge.className = 'badge ' + (status.connected ? 'live' : '');
+      connBadge.innerHTML = `<span class="dot"></span>${status.connected ? 'Connected' : 'Offline'}`;
+
+      if (status.battery) {
+        const b = status.battery;
+        const pct = b.charge_pct != null && b.charge_pct >= 0 ? `${Math.round(b.charge_pct)}%` : '—';
+        const volts = b.voltage != null ? `${b.voltage.toFixed(2)}V` : '';
+        const st = b.state || '';
+        const cls = st === 'charging' ? 'mock' : (b.charge_pct != null && b.charge_pct < 20 ? 'live' : '');
+        batBadge.className = 'badge ' + (st === 'charging' || st === 'charged' ? 'live' : cls);
+        batBadge.textContent = `Battery: ${pct}${volts ? ' · ' + volts : ''}${st ? ' · ' + st : ''}`;
+      } else {
+        batBadge.className = 'badge';
+        batBadge.textContent = 'Battery: —';
+      }
+
+      const now = Date.now();
+      relayGrid.innerHTML = '';
+      for (const relay of status.relays) {
+        const card = document.createElement('div');
+        card.className = 'card' + (relay.is_on ? ' active' : '');
+
+        const endMs = pulseEnds[relay.channel];
+        const remainingMs = endMs ? Math.max(0, endMs - now) : 0;
+        const pulseText = remainingMs > 0
+          ? ` · Pulse ${Math.ceil(remainingMs / 1000)}s`
+          : '';
+
+        card.innerHTML = `
+          <div class="card-head">
+            <div>
+              <div class="ch-label">Channel ${relay.channel}</div>
+              <div class="card-title">${relay.label}</div>
+            </div>
+            <span class="state-pill ${relay.is_on ? 'on' : ''}">${relay.is_on ? 'ON' : 'OFF'}${pulseText}</span>
+          </div>
+          <button type="button" class="${relay.is_on ? 'btn-on' : ''}" data-action="toggle" data-ch="${relay.channel}" data-next="${!relay.is_on}">
+            ${relay.is_on ? 'Turn OFF' : 'Turn ON'}
+          </button>
+          <div class="pulse-row">
+            <span>Pulse</span>
+            <button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="200">200ms</button>
+            <button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="5000">5s</button>
+            <button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="15000">15s</button>
+            <button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="30000">30s</button>
+          </div>
+        `;
+        relayGrid.appendChild(card);
+      }
+    }
+
+    async function apiCall(path, options) {
+      const res = await fetch(path, options);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    async function loadStatus() {
+      try {
+        const status = await apiCall('/api/status');
+        renderStatus(status);
+      } catch (err) {
+        addLog(`Status error: ${err.message}`, true);
+      }
+    }
+
+    setInterval(() => {
+      const now = Date.now();
+      let expired = false;
+      let active = false;
+      for (const ch of Object.keys(pulseEnds)) {
+        if (pulseEnds[ch] <= now) {
+          delete pulseEnds[ch];
+          expired = true;
+        } else {
+          active = true;
+        }
+      }
+      if (expired) {
+        loadStatus();
+      } else if (active && lastStatus) {
+        renderStatus(lastStatus);
+      }
+    }, 250);
+
+    relayGrid.addEventListener('click', async (ev) => {
+      const btn = ev.target.closest('button');
+      if (!btn || busy) return;
+      const ch = btn.dataset.ch;
+      setBusy(true);
+      try {
+        if (btn.dataset.action === 'toggle') {
+          const on = btn.dataset.next === 'true';
+          delete pulseEnds[ch];
+          const status = await apiCall(`/api/relays/${ch}/set`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ on }),
+          });
+          renderStatus(status);
+          addLog(`CH${ch} set to ${on ? 'ON' : 'OFF'}`);
+        } else if (btn.dataset.action === 'pulse') {
+          const duration_ms = Number(btn.dataset.ms);
+          const status = await apiCall(`/api/relays/${ch}/pulse`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ duration_ms }),
+          });
+          if (duration_ms >= 1000) {
+            pulseEnds[ch] = Date.now() + duration_ms;
+          } else {
+            delete pulseEnds[ch];
+            setTimeout(() => { if (!busy) loadStatus(); }, duration_ms + 400);
+          }
+          renderStatus(status);
+          addLog(`CH${ch} pulsing for ${duration_ms < 1000 ? duration_ms + 'ms' : (duration_ms / 1000) + 's'}`);
+        }
+      } catch (err) {
+        delete pulseEnds[ch];
+        addLog(`CH${ch} error: ${err.message}`, true);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    refreshBtn.addEventListener('click', async () => {
+      if (busy) return;
+      setBusy(true, 'Refreshing…');
+      await loadStatus();
+      setBusy(false);
+      addLog('Refreshed device status');
+    });
+
+    allOffBtn.addEventListener('click', async () => {
+      if (busy) return;
+      setBusy(true, 'Turning All Off…');
+      try {
+        for (const ch of Object.keys(pulseEnds)) delete pulseEnds[ch];
+        const status = await apiCall('/api/relays/all-off', { method: 'POST' });
+        renderStatus(status);
+        addLog('All relays turned OFF');
+      } catch (err) {
+        addLog(`All Off error: ${err.message}`, true);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    loadStatus().then(() => addLog('Dashboard ready'));
+  </script>
+</body>
+</html>

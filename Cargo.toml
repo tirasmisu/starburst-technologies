@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/starburst-core",
+    "crates/starburst-cli",
+    "crates/starburst-web",
+]

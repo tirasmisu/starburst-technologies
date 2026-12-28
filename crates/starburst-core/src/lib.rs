@@ -1,0 +1,131 @@
+pub mod cloud;
+pub mod error;
+pub mod model;
+pub mod protocol;
+
+pub use cloud::{ParticleCloudClient, ParticleCloudConfig, RelayController};
+pub use error::CoreError;
+pub use model::{
+    BatteryInfo, DeviceInfo, RelayAction, RelayChannel, RelayState, SystemStatus, TransportMode,
+    DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID, MAX_PULSE_MS, MIN_PULSE_MS,
+};
+pub use protocol::{
+    encode_all_off, encode_relay_command, parse_relay_bitmask, BLE_COMMAND_CHAR_UUID,
+    BLE_SERVICE_UUID, BLE_STATE_CHAR_UUID,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relay_channel_conversion() {
+        assert_eq!(RelayChannel::try_from(1).unwrap(), RelayChannel::Relay1);
+        assert_eq!(RelayChannel::try_from(2).unwrap(), RelayChannel::Relay2);
+        assert_eq!(RelayChannel::try_from(3).unwrap(), RelayChannel::Relay3);
+        assert!(matches!(
+            RelayChannel::try_from(0),
+            Err(CoreError::InvalidChannel(0))
+        ));
+        assert!(matches!(
+            RelayChannel::try_from(4),
+            Err(CoreError::InvalidChannel(4))
+        ));
+    }
+
+    #[test]
+    fn protocol_encoding_and_validation() {
+        assert_eq!(
+            encode_relay_command(RelayChannel::Relay1, RelayAction::On).unwrap(),
+            "1:on"
+        );
+        assert_eq!(
+            encode_relay_command(RelayChannel::Relay2, RelayAction::Off).unwrap(),
+            "2:off"
+        );
+        assert_eq!(
+            encode_relay_command(RelayChannel::Relay3, RelayAction::Toggle).unwrap(),
+            "3:toggle"
+        );
+        assert_eq!(
+            encode_relay_command(
+                RelayChannel::Relay1,
+                RelayAction::Pulse { duration_ms: 5000 }
+            )
+            .unwrap(),
+            "1:pulse:5000"
+        );
+        assert_eq!(encode_all_off(), "all:off");
+
+        assert!(matches!(
+            encode_relay_command(RelayChannel::Relay1, RelayAction::Pulse { duration_ms: 50 }),
+            Err(CoreError::InvalidDuration(50))
+        ));
+        assert!(matches!(
+            encode_relay_command(
+                RelayChannel::Relay1,
+                RelayAction::Pulse {
+                    duration_ms: 500_000
+                }
+            ),
+            Err(CoreError::InvalidDuration(500_000))
+        ));
+    }
+
+    #[test]
+    fn relay_bitmask_decoding() {
+        assert_eq!(parse_relay_bitmask(0b000), [false, false, false]);
+        assert_eq!(parse_relay_bitmask(0b001), [true, false, false]);
+        assert_eq!(parse_relay_bitmask(0b101), [true, false, true]);
+        assert_eq!(parse_relay_bitmask(0b111), [true, true, true]);
+    }
+
+    #[tokio::test]
+    async fn mock_controller_lifecycle() {
+        let controller = RelayController::new_mock(DEFAULT_BORON_DEVICE_ID);
+
+        let initial = controller.status().await.unwrap();
+        assert_eq!(initial.transport, TransportMode::Mock);
+        assert!(initial.connected);
+        assert!(initial.relays.iter().all(|r| !r.is_on));
+
+        let after_on = controller
+            .set_relay(RelayChannel::Relay1, true)
+            .await
+            .unwrap();
+        assert!(after_on.relays[0].is_on);
+        assert!(!after_on.relays[1].is_on);
+
+        let after_pulse = controller
+            .pulse_relay(RelayChannel::Relay2, 5000)
+            .await
+            .unwrap();
+        assert!(after_pulse.relays[1].is_on);
+        assert_eq!(after_pulse.relays[1].pulse_remaining_ms, Some(5000));
+
+        let after_off = controller.all_off().await.unwrap();
+        assert!(after_off.relays.iter().all(|r| !r.is_on));
+        assert!(after_off
+            .relays
+            .iter()
+            .all(|r| r.pulse_remaining_ms.is_none()));
+    }
+
+    #[test]
+    fn product_and_personal_device_urls() {
+        let product_cfg = ParticleCloudConfig::new(DEFAULT_BORON_DEVICE_ID, "test-token");
+        let product_client = ParticleCloudClient::new(product_cfg).unwrap();
+        assert_eq!(
+            product_client.device_base_url(),
+            format!("https://api.particle.io/v1/products/{DEFAULT_PRODUCT_ID}/devices/{DEFAULT_BORON_DEVICE_ID}")
+        );
+
+        let personal_cfg =
+            ParticleCloudConfig::new(DEFAULT_BORON_DEVICE_ID, "test-token").with_product_id(None);
+        let personal_client = ParticleCloudClient::new(personal_cfg).unwrap();
+        assert_eq!(
+            personal_client.device_base_url(),
+            format!("https://api.particle.io/v1/devices/{DEFAULT_BORON_DEVICE_ID}")
+        );
+    }
+}

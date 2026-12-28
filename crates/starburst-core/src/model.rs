@@ -1,0 +1,134 @@
+use serde::{Deserialize, Serialize};
+
+use crate::error::CoreError;
+
+/// Hardware Device ID for the plugged-in Particle Boron LTE board.
+pub const DEFAULT_BORON_DEVICE_ID: &str = "e00fce68b95a20483e95b3c8";
+
+/// Particle Product ID for `Starburst Multi-VFL`.
+pub const DEFAULT_PRODUCT_ID: u32 = 18492;
+
+/// Minimum allowed optical-trace pulse duration (milliseconds).
+pub const MIN_PULSE_MS: u32 = 100;
+
+/// Maximum allowed optical-trace pulse duration (milliseconds).
+pub const MAX_PULSE_MS: u32 = 300_000;
+
+/// One of the three patented relay channels connected to the Boron LTE.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum RelayChannel {
+    Relay1 = 1,
+    Relay2 = 2,
+    Relay3 = 3,
+}
+
+impl RelayChannel {
+    pub const ALL: [RelayChannel; 3] = [
+        RelayChannel::Relay1,
+        RelayChannel::Relay2,
+        RelayChannel::Relay3,
+    ];
+
+    pub fn as_u8(self) -> u8 {
+        self as u8
+    }
+
+    pub fn as_index(self) -> usize {
+        (self.as_u8() - 1) as usize
+    }
+
+    pub fn default_label(self) -> &'static str {
+        match self {
+            RelayChannel::Relay1 => "L1 — Left Relay (D0)",
+            RelayChannel::Relay2 => "L2 — Middle Relay (D1)",
+            RelayChannel::Relay3 => "L3 — Right Relay (D2)",
+        }
+    }
+}
+
+impl TryFrom<u8> for RelayChannel {
+    type Error = CoreError;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        match value {
+            1 => Ok(RelayChannel::Relay1),
+            2 => Ok(RelayChannel::Relay2),
+            3 => Ok(RelayChannel::Relay3),
+            other => Err(CoreError::InvalidChannel(other)),
+        }
+    }
+}
+
+/// Action to execute on a relay channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RelayAction {
+    On,
+    Off,
+    Toggle,
+    Pulse { duration_ms: u32 },
+}
+
+impl RelayAction {
+    pub fn validate(self) -> Result<Self, CoreError> {
+        if let RelayAction::Pulse { duration_ms } = self {
+            if !(MIN_PULSE_MS..=MAX_PULSE_MS).contains(&duration_ms) {
+                return Err(CoreError::InvalidDuration(duration_ms));
+            }
+        }
+        Ok(self)
+    }
+}
+
+/// Transport used to reach the Boron LTE.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransportMode {
+    CloudLte,
+    Ble,
+    Mock,
+}
+
+/// Snapshot of a single relay channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayState {
+    pub channel: u8,
+    pub label: String,
+    pub is_on: bool,
+    pub pulse_remaining_ms: Option<u32>,
+    pub last_updated_epoch_ms: u64,
+}
+
+/// Metadata reported by Particle Cloud for the Boron LTE device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceInfo {
+    pub device_id: String,
+    pub name: Option<String>,
+    pub connected: bool,
+    pub cellular: bool,
+    pub last_heard: Option<String>,
+    pub functions: Vec<String>,
+    pub variables: Vec<String>,
+}
+
+/// Battery & charging telemetry from the Boron's MAX17043 FuelGauge and PMIC.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BatteryInfo {
+    pub charge_pct: Option<f64>,
+    pub voltage: Option<f64>,
+    pub state: Option<String>,
+    pub power_source: Option<String>,
+}
+
+/// Full system status returned to CLI, Web, and future iOS clients.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SystemStatus {
+    pub device_id: String,
+    pub transport: TransportMode,
+    pub connected: bool,
+    pub relays: [RelayState; 3],
+    pub battery: Option<BatteryInfo>,
+    pub functions: Vec<String>,
+    pub variables: Vec<String>,
+}
