@@ -173,6 +173,7 @@ fn print_status(status: &SystemStatus) {
     if let Some(name) = &status.name {
         println!("Name      : {name}");
     }
+    println!("Mode      : {:?}", status.device_kind);
     println!("Device ID : {}", status.device_id);
     println!("Transport : {:?}", status.transport);
     println!(

@@ -7,8 +7,8 @@ use tokio::sync::RwLock;
 
 use crate::error::CoreError;
 use crate::model::{
-    BatteryInfo, CopperTelemetry, DeviceInfo, RelayAction, RelayChannel, RelayState, SystemStatus,
-    TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID,
+    BatteryInfo, CopperTelemetry, DeviceInfo, DeviceKind, RelayAction, RelayChannel, RelayState,
+    SystemStatus, TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID,
 };
 use crate::protocol::{encode_all_off, encode_relay_command, parse_relay_bitmask};
 
@@ -272,6 +272,7 @@ enum Backend {
 pub struct RelayController {
     backend: Backend,
     relays: RwLock<[RelayState; 3]>,
+    device_kind: RwLock<DeviceKind>,
     last_name: RwLock<Option<String>>,
     last_battery: RwLock<Option<BatteryInfo>>,
     last_copper: RwLock<Option<CopperTelemetry>>,
@@ -279,9 +280,11 @@ pub struct RelayController {
 
 impl RelayController {
     pub fn new_cloud(client: ParticleCloudClient) -> Self {
+        let kind = DeviceKind::detect(client.device_id(), None, &[]);
         Self {
             backend: Backend::Cloud(client),
-            relays: RwLock::new(default_relay_states()),
+            relays: RwLock::new(default_relay_states(kind)),
+            device_kind: RwLock::new(kind),
             last_name: RwLock::new(None),
             last_battery: RwLock::new(None),
             last_copper: RwLock::new(None),
@@ -295,7 +298,8 @@ impl RelayController {
         } else {
             id
         };
-        let is_copper = device_id == crate::model::DEFAULT_COPPER_DEVICE_ID;
+        let kind = DeviceKind::detect(&device_id, None, &[]);
+        let is_copper = kind == DeviceKind::CopperToner;
         let name = if is_copper {
             Some("Robotoner".to_string())
         } else {
@@ -311,7 +315,8 @@ impl RelayController {
         };
         Self {
             backend: Backend::Mock { device_id },
-            relays: RwLock::new(default_relay_states()),
+            relays: RwLock::new(default_relay_states(kind)),
+            device_kind: RwLock::new(kind),
             last_name: RwLock::new(name),
             last_battery: RwLock::new(Some(BatteryInfo {
                 charge_pct: Some(85.0),
@@ -399,6 +404,12 @@ impl RelayController {
                 };
 
                 *self.last_name.write().await = info.name.clone();
+                let device_kind =
+                    DeviceKind::detect(&info.device_id, info.name.as_deref(), &info.variables);
+                *self.device_kind.write().await = device_kind;
+                for ch in RelayChannel::ALL {
+                    relays[ch.as_index()].label = ch.label_for(device_kind).to_string();
+                }
 
                 let copper = if has_var("i2c_devices") || has_var("analog_v") {
                     let (i2c_res, analog_res) = tokio::join!(
@@ -430,6 +441,7 @@ impl RelayController {
                 Ok(SystemStatus {
                     device_id: info.device_id,
                     name: info.name,
+                    device_kind,
                     transport: TransportMode::CloudLte,
                     connected: info.connected,
                     relays: relays.clone(),
@@ -441,12 +453,14 @@ impl RelayController {
             }
             Backend::Mock { device_id } => {
                 let relays = self.relays.read().await;
+                let device_kind = *self.device_kind.read().await;
                 let name = self.last_name.read().await.clone();
                 let battery = self.last_battery.read().await.clone();
                 let copper = self.last_copper.read().await.clone();
                 Ok(SystemStatus {
                     device_id: device_id.clone(),
                     name,
+                    device_kind,
                     transport: TransportMode::Mock,
                     connected: true,
                     relays: relays.clone(),
@@ -573,6 +587,7 @@ impl RelayController {
 
     async fn snapshot(&self) -> Result<SystemStatus, CoreError> {
         let relays = self.relays.read().await.clone();
+        let device_kind = *self.device_kind.read().await;
         let name = self.last_name.read().await.clone();
         let battery = self.last_battery.read().await.clone();
         let copper = self.last_copper.read().await.clone();
@@ -580,6 +595,7 @@ impl RelayController {
             Backend::Cloud(client) => Ok(SystemStatus {
                 device_id: client.device_id().to_string(),
                 name,
+                device_kind,
                 transport: TransportMode::CloudLte,
                 connected: true,
                 relays,
@@ -591,6 +607,7 @@ impl RelayController {
             Backend::Mock { device_id } => Ok(SystemStatus {
                 device_id: device_id.clone(),
                 name,
+                device_kind,
                 transport: TransportMode::Mock,
                 connected: true,
                 relays,
@@ -603,26 +620,26 @@ impl RelayController {
     }
 }
 
-fn default_relay_states() -> [RelayState; 3] {
+fn default_relay_states(kind: DeviceKind) -> [RelayState; 3] {
     let now = now_epoch_ms();
     [
         RelayState {
             channel: 1,
-            label: RelayChannel::Relay1.default_label().to_string(),
+            label: RelayChannel::Relay1.label_for(kind).to_string(),
             is_on: false,
             pulse_remaining_ms: None,
             last_updated_epoch_ms: now,
         },
         RelayState {
             channel: 2,
-            label: RelayChannel::Relay2.default_label().to_string(),
+            label: RelayChannel::Relay2.label_for(kind).to_string(),
             is_on: false,
             pulse_remaining_ms: None,
             last_updated_epoch_ms: now,
         },
         RelayState {
             channel: 3,
-            label: RelayChannel::Relay3.default_label().to_string(),
+            label: RelayChannel::Relay3.label_for(kind).to_string(),
             is_on: false,
             pulse_remaining_ms: None,
             last_updated_epoch_ms: now,

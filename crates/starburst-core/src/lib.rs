@@ -6,9 +6,9 @@ pub mod protocol;
 pub use cloud::{ParticleCloudClient, ParticleCloudConfig, RelayController};
 pub use error::CoreError;
 pub use model::{
-    BatteryInfo, CopperTelemetry, DeviceInfo, RelayAction, RelayChannel, RelayState, SystemStatus,
-    TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_COPPER_DEVICE_ID, DEFAULT_PRODUCT_ID,
-    MAX_PULSE_MS, MIN_PULSE_MS,
+    BatteryInfo, CopperTelemetry, DeviceInfo, DeviceKind, RelayAction, RelayChannel, RelayState,
+    SystemStatus, TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_COPPER_DEVICE_ID,
+    DEFAULT_PRODUCT_ID, MAX_PULSE_MS, MIN_PULSE_MS,
 };
 pub use protocol::{
     encode_all_off, encode_relay_command, parse_relay_bitmask, BLE_COMMAND_CHAR_UUID,
@@ -127,6 +127,30 @@ mod tests {
         assert_eq!(
             personal_client.device_base_url(),
             format!("https://api.particle.io/v1/devices/{DEFAULT_BORON_DEVICE_ID}")
+        );
+    }
+
+    #[test]
+    fn device_kind_detection_and_labels() {
+        assert_eq!(
+            DeviceKind::detect(DEFAULT_BORON_DEVICE_ID, Some("Wireless_Multi-VFL"), &[]),
+            DeviceKind::FiberVfl
+        );
+        assert_eq!(
+            DeviceKind::detect(DEFAULT_COPPER_DEVICE_ID, None, &[]),
+            DeviceKind::CopperToner
+        );
+        assert_eq!(
+            DeviceKind::detect("other-id", Some("Field Toner"), &[]),
+            DeviceKind::CopperToner
+        );
+        assert_eq!(
+            DeviceKind::detect("other-id", None, &["analog_v".to_string()]),
+            DeviceKind::CopperToner
+        );
+        assert_ne!(
+            RelayChannel::Relay1.label_for(DeviceKind::FiberVfl),
+            RelayChannel::Relay1.label_for(DeviceKind::CopperToner)
         );
     }
 }

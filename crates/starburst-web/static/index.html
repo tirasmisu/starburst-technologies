@@ -13,12 +13,32 @@
       --text: #e8eef7;
       --muted: #8fa3bd;
       --accent: #00a8e0;
+      --accent-soft: rgba(0, 168, 224, 0.14);
       --on: #22c55e;
       --on-bg: rgba(34, 197, 94, 0.14);
+      --on-border: rgba(34, 197, 94, 0.55);
       --danger: #ef4444;
       --danger-bg: rgba(239, 68, 68, 0.14);
       --warn: #f59e0b;
       --warn-bg: rgba(245, 158, 11, 0.14);
+    }
+
+    /* Distinct Fiber Optic Multi-VFL theme (cyan + optical red active glow) */
+    body[data-mode="fiber_vfl"] {
+      --accent: #00a8e0;
+      --accent-soft: rgba(0, 168, 224, 0.14);
+      --active-border: rgba(239, 68, 68, 0.65);
+      --active-bg: rgba(239, 68, 68, 0.12);
+      --active-text: #fca5a5;
+    }
+
+    /* Distinct Copper Robotoner theme (warm copper/amber) */
+    body[data-mode="copper_toner"] {
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.16);
+      --active-border: rgba(245, 158, 11, 0.72);
+      --active-bg: rgba(245, 158, 11, 0.14);
+      --active-text: #fde68a;
     }
 
     * { box-sizing: border-box; }
@@ -30,11 +50,7 @@
       min-height: 100vh;
     }
 
-    .container {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 20px 16px 40px;
-    }
+    .container { max-width: 960px; margin: 0 auto; padding: 20px 16px 40px; }
 
     header {
       display: flex;
@@ -42,13 +58,12 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      padding-bottom: 18px;
+      padding-bottom: 16px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
-
     .brand h1 { margin: 0; font-size: 1.35rem; letter-spacing: -0.01em; }
-    .brand p { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); }
+    .brand p { margin: 4px 0 0; font-size: 0.85rem; color: var(--accent); font-weight: 500; }
 
     .badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .badge {
@@ -67,12 +82,7 @@
     .badge.mock { color: var(--warn); border-color: rgba(245, 158, 11, 0.4); background: var(--warn-bg); }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 
-    .device-tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 18px;
-    }
+    .device-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
     .device-tab {
       display: inline-flex;
       align-items: center;
@@ -87,39 +97,38 @@
       font-size: 0.88rem;
       font-weight: 600;
     }
-    .device-tab.active {
-      border-color: var(--accent);
-      background: rgba(0, 168, 224, 0.14);
-      color: #e0f5ff;
-    }
+    .device-tab.active { border-color: var(--accent); background: var(--accent-soft); }
     .device-tab .tag {
-      font-size: 0.7rem;
-      padding: 2px 6px;
+      font-size: 0.68rem;
+      padding: 2px 7px;
       border-radius: 999px;
-      background: #1b2636;
-      color: var(--muted);
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.05em;
     }
+    .tag.fiber { background: rgba(0, 168, 224, 0.16); color: #7dd3fc; border: 1px solid rgba(0, 168, 224, 0.4); }
+    .tag.copper { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.45); }
     .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #475569; }
     .status-dot.online { background: var(--on); }
 
-    .toolbar {
+    .mode-banner {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 10px;
-      margin-bottom: 18px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 0.84rem;
     }
+    .mode-banner strong { color: #fff; }
     .device-id {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.82rem;
-      color: var(--muted);
-      background: var(--surface);
-      padding: 6px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: #dbeafe;
     }
     .toolbar-actions { display: flex; gap: 8px; }
 
@@ -139,7 +148,11 @@
     button:disabled { opacity: 0.55; cursor: not-allowed; }
     button.btn-danger { background: var(--danger-bg); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
     button.btn-danger:hover { background: rgba(239, 68, 68, 0.24); }
-    button.btn-on { background: var(--on-bg); border-color: rgba(34, 197, 94, 0.55); color: #86efac; }
+    button.btn-active {
+      background: var(--active-bg);
+      border-color: var(--active-border);
+      color: var(--active-text);
+    }
 
     .grid {
       display: grid;
@@ -157,8 +170,8 @@
       gap: 14px;
     }
     .card.active {
-      border-color: rgba(34, 197, 94, 0.55);
-      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.18), 0 8px 24px rgba(0, 0, 0, 0.25);
+      border-color: var(--active-border);
+      box-shadow: 0 0 0 1px var(--active-bg), 0 8px 24px rgba(0, 0, 0, 0.28);
     }
     .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
     .ch-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 700; }
@@ -173,10 +186,14 @@
       border: 1px solid var(--border);
       white-space: nowrap;
     }
-    .state-pill.on { background: var(--on-bg); color: var(--on); border-color: rgba(34, 197, 94, 0.45); }
+    .state-pill.on {
+      background: var(--active-bg);
+      color: var(--active-text);
+      border-color: var(--active-border);
+    }
     .pulse-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-    .pulse-row span { font-size: 0.78rem; color: var(--muted); margin-right: auto; }
-    .pulse-row button { padding: 6px 9px; font-size: 0.78rem; border-radius: 8px; }
+    .pulse-row span { font-size: 0.76rem; color: var(--muted); margin-right: auto; font-weight: 600; }
+    .pulse-row button { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
 
     .panel {
       background: var(--surface);
@@ -185,17 +202,32 @@
       padding: 14px 16px;
       margin-bottom: 18px;
     }
-    .panel h2 { margin: 0 0 8px; font-size: 0.86rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+    .panel h2 { margin: 0 0 10px; font-size: 0.86rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+    .volt-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .volt-card {
+      background: #0f1622;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .volt-head { display: flex; justify-content: space-between; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; margin-bottom: 6px; }
+    .volt-bar { height: 7px; border-radius: 999px; background: #1c2839; overflow: hidden; }
+    .volt-fill { height: 100%; background: linear-gradient(90deg, #b45309, #f59e0b); border-radius: 999px; }
+
     .kv {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.82rem;
-      color: #cfe0f5;
+      color: #fde68a;
       background: #0f1622;
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 8px 10px;
-      margin-bottom: 10px;
-      word-break: break-word;
+      margin-bottom: 12px;
     }
     .pin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; }
     .pin-grid button { padding: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; border-radius: 8px; }
@@ -215,12 +247,12 @@
     .log-time { color: var(--muted); margin-right: 8px; }
   </style>
 </head>
-<body>
+<body data-mode="fiber_vfl">
   <div class="container">
     <header>
       <div class="brand">
         <h1>StarBurst Technologies</h1>
-        <p>Multi-VFL Fiber &amp; Copper Controller (Particle Product 18492)</p>
+        <p id="modeSubtitle">Fiber Optic Multi-VFL — Optical Laser Control</p>
       </div>
       <div class="badges">
         <span id="batBadge" class="badge">Battery: —</span>
@@ -231,8 +263,11 @@
 
     <div id="deviceTabs" class="device-tabs"></div>
 
-    <div class="toolbar">
-      <div id="deviceId" class="device-id">Device: —</div>
+    <div class="mode-banner">
+      <div>
+        <strong id="bannerTitle">Fiber Optic Mode</strong>
+        <div id="deviceId" class="device-id">Device: —</div>
+      </div>
       <div class="toolbar-actions">
         <button id="refreshBtn" type="button">Refresh</button>
         <button id="allOffBtn" class="btn-danger" type="button">All Off</button>
@@ -242,9 +277,9 @@
     <div id="relayGrid" class="grid"></div>
 
     <section id="copperPanel" class="panel" style="display:none;">
-      <h2>Copper Diagnostics &amp; Sensors</h2>
+      <h2>Copper Wire Diagnostics &amp; Voltage Sense</h2>
+      <div id="voltGrid" class="volt-grid"></div>
       <div id="copperI2c" class="kv">I2C Bus: —</div>
-      <div id="copperAnalog" class="kv">Analog V: —</div>
       <div id="pinTestWrap" style="display:none;">
         <p style="margin:0 0 8px;font-size:0.8rem;color:var(--muted);">Pulse any GPIO pin HIGH for 1.5s to identify Copper relay/toner channels:</p>
         <div id="pinGrid" class="pin-grid"></div>
@@ -260,6 +295,8 @@
   <script>
     const deviceTabs = document.getElementById('deviceTabs');
     const relayGrid = document.getElementById('relayGrid');
+    const modeSubtitle = document.getElementById('modeSubtitle');
+    const bannerTitle = document.getElementById('bannerTitle');
     const batBadge = document.getElementById('batBadge');
     const modeBadge = document.getElementById('modeBadge');
     const connBadge = document.getElementById('connBadge');
@@ -268,10 +305,39 @@
     const refreshBtn = document.getElementById('refreshBtn');
     const allOffBtn = document.getElementById('allOffBtn');
     const copperPanel = document.getElementById('copperPanel');
+    const voltGrid = document.getElementById('voltGrid');
     const copperI2c = document.getElementById('copperI2c');
-    const copperAnalog = document.getElementById('copperAnalog');
     const pinTestWrap = document.getElementById('pinTestWrap');
     const pinGrid = document.getElementById('pinGrid');
+
+    const MODE_CONFIG = {
+      fiber_vfl: {
+        subtitle: 'Fiber Optic Multi-VFL — Optical Laser Control',
+        banner: 'Fiber Optic Mode · Optical VFL Lasers (L1–L3)',
+        onLabel: 'Laser ON',
+        offLabel: 'Laser OFF',
+        channelPrefix: 'Optical Line',
+        pulseTitle: 'Light Trace',
+        pulses: [
+          { ms: 5000, label: '5s' },
+          { ms: 15000, label: '15s' },
+          { ms: 30000, label: '30s' },
+        ],
+      },
+      copper_toner: {
+        subtitle: 'Copper Robotoner — Wire Pair & Line Diagnostics',
+        banner: 'Copper Mode · Toner Pairs & Analog Sense',
+        onLabel: 'Tone ON',
+        offLabel: 'Tone OFF',
+        channelPrefix: 'Copper Pair',
+        pulseTitle: 'Tone Burst',
+        pulses: [
+          { ms: 200, label: '200ms' },
+          { ms: 2000, label: '2s' },
+          { ms: 10000, label: '10s' },
+        ],
+      },
+    };
 
     let devices = [];
     let activeDeviceId = null;
@@ -299,35 +365,60 @@
       logList.prepend(entry);
     }
 
-    function deviceTag(name) {
+    function isCopperName(name) {
       const n = (name || '').toLowerCase();
-      if (n.includes('toner') || n.includes('copper')) return 'Copper';
-      return 'Fiber';
+      return n.includes('toner') || n.includes('copper');
     }
 
     function renderDeviceTabs() {
       deviceTabs.innerHTML = '';
       for (const d of devices) {
+        const copper = isCopperName(d.name);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'device-tab' + (d.device_id === activeDeviceId ? ' active' : '');
         const label = d.name || d.device_id.slice(0, 8);
-        btn.innerHTML = `<span class="status-dot ${d.connected ? 'online' : ''}"></span>${label}<span class="tag">${deviceTag(d.name)}</span>`;
+        btn.innerHTML = `<span class="status-dot ${d.connected ? 'online' : ''}"></span>${label}<span class="tag ${copper ? 'copper' : 'fiber'}">${copper ? 'Copper' : 'Fiber'}</span>`;
         btn.addEventListener('click', async () => {
           if (busy || activeDeviceId === d.device_id) return;
           activeDeviceId = d.device_id;
           for (const k of Object.keys(pulseEnds)) delete pulseEnds[k];
           renderDeviceTabs();
           await loadStatus();
-          addLog(`Switched to ${label}`);
+          addLog(`Switched to ${label} (${copper ? 'Copper' : 'Fiber'} mode)`);
         });
         deviceTabs.appendChild(btn);
       }
     }
 
+    function renderAnalogMeters(analogStr) {
+      voltGrid.innerHTML = '';
+      if (!analogStr) return;
+      const parts = analogStr.trim().split(/\s+/);
+      for (const part of parts) {
+        const [pin, raw] = part.split('=');
+        const volts = parseFloat(raw);
+        if (!pin || Number.isNaN(volts)) continue;
+        const pct = Math.max(0, Math.min(100, (volts / 3.3) * 100));
+        const card = document.createElement('div');
+        card.className = 'volt-card';
+        card.innerHTML = `
+          <div class="volt-head"><span>${pin}</span><span>${volts.toFixed(2)}V</span></div>
+          <div class="volt-bar"><div class="volt-fill" style="width:${pct.toFixed(1)}%"></div></div>
+        `;
+        voltGrid.appendChild(card);
+      }
+    }
+
     function renderStatus(status) {
       lastStatus = status;
-      deviceIdEl.textContent = `${status.name || 'Boron LTE'}: ${status.device_id}`;
+      const kind = status.device_kind === 'copper_toner' ? 'copper_toner' : 'fiber_vfl';
+      const cfg = MODE_CONFIG[kind];
+      document.body.dataset.mode = kind;
+
+      modeSubtitle.textContent = cfg.subtitle;
+      bannerTitle.textContent = cfg.banner;
+      deviceIdEl.textContent = `${status.name || 'Boron LTE'} · ${status.device_id}`;
 
       const isMock = status.transport === 'mock';
       modeBadge.className = 'badge ' + (isMock ? 'mock' : 'live');
@@ -338,7 +429,7 @@
 
       if (status.battery) {
         const b = status.battery;
-        const pct = b.charge_pct != null && b.charge_pct >= 0 ? `${Math.round(b.charge_pct)}%` : '—';
+        const pct = b.charge_pct != null && b.charge_pct >= 0 ? `${Math.round(b.charge_pct)}%` : 'No Battery';
         const volts = b.voltage != null ? `${b.voltage.toFixed(2)}V` : '';
         const st = b.state || '';
         batBadge.className = 'badge ' + (st === 'charging' || st === 'charged' ? 'live' : '');
@@ -348,12 +439,12 @@
         batBadge.textContent = 'Battery: —';
       }
 
-      const hasCopper = !!status.copper;
+      const hasCopper = kind === 'copper_toner' || !!status.copper;
       const hasPinFn = (status.functions || []).includes('pin');
       if (hasCopper || hasPinFn) {
         copperPanel.style.display = '';
-        copperI2c.textContent = `I2C Bus: ${(status.copper && status.copper.i2c_devices) || '—'}`;
-        copperAnalog.textContent = `Analog V: ${(status.copper && status.copper.analog_v) || '—'}`;
+        renderAnalogMeters(status.copper && status.copper.analog_v);
+        copperI2c.textContent = `I2C Bus Scan: ${(status.copper && status.copper.i2c_devices) || 'waiting for live telemetry…'}`;
         pinTestWrap.style.display = hasPinFn ? '' : 'none';
       } else {
         copperPanel.style.display = 'none';
@@ -366,25 +457,26 @@
         card.className = 'card' + (relay.is_on ? ' active' : '');
         const endMs = pulseEnds[relay.channel];
         const remainingMs = endMs ? Math.max(0, endMs - now) : 0;
-        const pulseText = remainingMs > 0 ? ` · Pulse ${Math.ceil(remainingMs / 1000)}s` : '';
+        const pulseText = remainingMs > 0 ? ` · ${Math.ceil(remainingMs / 1000)}s` : '';
+
+        const pulseButtons = cfg.pulses
+          .map(p => `<button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="${p.ms}">${p.label}</button>`)
+          .join('');
 
         card.innerHTML = `
           <div class="card-head">
             <div>
-              <div class="ch-label">Channel ${relay.channel}</div>
+              <div class="ch-label">${cfg.channelPrefix} ${relay.channel}</div>
               <div class="card-title">${relay.label}</div>
             </div>
             <span class="state-pill ${relay.is_on ? 'on' : ''}">${relay.is_on ? 'ON' : 'OFF'}${pulseText}</span>
           </div>
-          <button type="button" class="${relay.is_on ? 'btn-on' : ''}" data-action="toggle" data-ch="${relay.channel}" data-next="${!relay.is_on}">
-            ${relay.is_on ? 'Turn OFF' : 'Turn ON'}
+          <button type="button" class="${relay.is_on ? 'btn-active' : ''}" data-action="toggle" data-ch="${relay.channel}" data-next="${!relay.is_on}">
+            ${relay.is_on ? cfg.offLabel : cfg.onLabel}
           </button>
           <div class="pulse-row">
-            <span>Pulse</span>
-            <button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="200">200ms</button>
-            <button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="5000">5s</button>
-            <button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="15000">15s</button>
-            <button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="30000">30s</button>
+            <span>${cfg.pulseTitle}</span>
+            ${pulseButtons}
           </div>
         `;
         relayGrid.appendChild(card);

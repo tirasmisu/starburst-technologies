@@ -17,6 +17,35 @@ pub const MIN_PULSE_MS: u32 = 100;
 /// Maximum allowed optical-trace pulse duration (milliseconds).
 pub const MAX_PULSE_MS: u32 = 300_000;
 
+/// Hardware profile distinguishing Fiber Optic VFL vs Copper Toner units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceKind {
+    FiberVfl,
+    CopperToner,
+}
+
+impl DeviceKind {
+    pub fn detect(device_id: &str, name: Option<&str>, variables: &[String]) -> Self {
+        if device_id == DEFAULT_COPPER_DEVICE_ID {
+            return DeviceKind::CopperToner;
+        }
+        if let Some(n) = name {
+            let lower = n.to_ascii_lowercase();
+            if lower.contains("toner") || lower.contains("copper") {
+                return DeviceKind::CopperToner;
+            }
+        }
+        if variables
+            .iter()
+            .any(|v| v == "analog_v" || v == "i2c_devices")
+        {
+            return DeviceKind::CopperToner;
+        }
+        DeviceKind::FiberVfl
+    }
+}
+
 /// One of the three patented relay channels connected to the Boron LTE.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
@@ -42,10 +71,17 @@ impl RelayChannel {
     }
 
     pub fn default_label(self) -> &'static str {
-        match self {
-            RelayChannel::Relay1 => "L1 — Left Relay (D0)",
-            RelayChannel::Relay2 => "L2 — Middle Relay (D1)",
-            RelayChannel::Relay3 => "L3 — Right Relay (D2)",
+        self.label_for(DeviceKind::FiberVfl)
+    }
+
+    pub fn label_for(self, kind: DeviceKind) -> &'static str {
+        match (kind, self) {
+            (DeviceKind::FiberVfl, RelayChannel::Relay1) => "L1 — Fiber VFL Left (D0)",
+            (DeviceKind::FiberVfl, RelayChannel::Relay2) => "L2 — Fiber VFL Middle (D1)",
+            (DeviceKind::FiberVfl, RelayChannel::Relay3) => "L3 — Fiber VFL Right (D2)",
+            (DeviceKind::CopperToner, RelayChannel::Relay1) => "Pair 1 — Copper Toner (CH1)",
+            (DeviceKind::CopperToner, RelayChannel::Relay2) => "Pair 2 — Copper Toner (CH2)",
+            (DeviceKind::CopperToner, RelayChannel::Relay3) => "Pair 3 — Copper Toner (CH3)",
         }
     }
 }
@@ -136,6 +172,7 @@ pub struct CopperTelemetry {
 pub struct SystemStatus {
     pub device_id: String,
     pub name: Option<String>,
+    pub device_kind: DeviceKind,
     pub transport: TransportMode,
     pub connected: bool,
     pub relays: [RelayState; 3],
