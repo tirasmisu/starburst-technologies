@@ -1,9 +1,14 @@
 pub mod cloud;
+pub mod copper;
 pub mod error;
 pub mod model;
 pub mod protocol;
 
 pub use cloud::{ParticleCloudClient, ParticleCloudConfig, RelayController};
+pub use copper::{
+    calculate_copper_line, voltage_divider_ohms, CopperCalculationRequest, CopperCalculationResult,
+    WireGauge, COPPER_TEMP_COEFF_PER_C,
+};
 pub use error::CoreError;
 pub use model::{
     BatteryInfo, CopperTelemetry, DeviceInfo, DeviceKind, RelayAction, RelayChannel, RelayState,
@@ -180,5 +185,57 @@ mod tests {
 
         let both_off = copper_ctrl.set_both(false).await.unwrap();
         assert!(!both_off.relays[0].is_on && !both_off.relays[1].is_on);
+    }
+
+    #[test]
+    fn copper_distance_24awg_and_26awg() {
+        let r24 = calculate_copper_line(&CopperCalculationRequest {
+            loop_ohms: 51.34,
+            fault_ohms: None,
+            gauge: WireGauge::Awg24,
+            temp_f: Some(68.0),
+        })
+        .unwrap();
+        assert!((r24.total_distance_ft - 1000.0).abs() < 0.5);
+        assert!((r24.total_distance_m - 304.8).abs() < 0.5);
+
+        let r26 = calculate_copper_line(&CopperCalculationRequest {
+            loop_ohms: 81.62,
+            fault_ohms: None,
+            gauge: WireGauge::Awg26,
+            temp_f: Some(68.0),
+        })
+        .unwrap();
+        assert!((r26.total_distance_ft - 1000.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn copper_fault_position_and_temp_comp() {
+        let res = calculate_copper_line(&CopperCalculationRequest {
+            loop_ohms: 100.0,
+            fault_ohms: Some(35.0),
+            gauge: WireGauge::Awg24,
+            temp_f: Some(95.0),
+        })
+        .unwrap();
+        assert!((res.fault_pct.unwrap() - 35.0).abs() < 0.01);
+        assert!(res.effective_ohms_per_1000ft > WireGauge::Awg24.loop_ohms_per_1000ft_at_20c());
+        assert!(res.fault_distance_ft.unwrap() < res.total_distance_ft);
+
+        let err = calculate_copper_line(&CopperCalculationRequest {
+            loop_ohms: 50.0,
+            fault_ohms: Some(60.0),
+            gauge: WireGauge::Awg24,
+            temp_f: None,
+        });
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn voltage_divider_resistance() {
+        let ohms = voltage_divider_ohms(3.3, 1.65, 100.0).unwrap();
+        assert!((ohms - 100.0).abs() < 0.01);
+        assert!(voltage_divider_ohms(3.3, 0.0, 100.0).is_none());
+        assert!(voltage_divider_ohms(3.3, 3.3, 100.0).is_none());
     }
 }

@@ -245,6 +245,50 @@
       .pin-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
 
+    .calc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 0.74rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .field input, .field select {
+      background: #0f1622;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 10px;
+      font: inherit;
+      font-size: 0.88rem;
+    }
+    .calc-results {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .res-box {
+      background: #0f1622;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .res-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .res-val { margin-top: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.05rem; font-weight: 700; color: #fde68a; }
+    .cable-track { margin-top: 14px; }
+    .cable-bar { position: relative; height: 10px; border-radius: 999px; background: linear-gradient(90deg, #b45309, #f59e0b); }
+    .fault-marker {
+      position: absolute;
+      top: -5px;
+      width: 4px;
+      height: 20px;
+      border-radius: 2px;
+      background: #ef4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+      transform: translateX(-50%);
+    }
+    .cable-ends { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); margin-top: 6px; }
     .log-list {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.78rem;
@@ -289,6 +333,46 @@
 
     <div id="relayGrid" class="grid"></div>
 
+    <section id="copperCalcPanel" class="panel" style="display:none;">
+      <h2>Copper Distance &amp; Fault Locator (Far-End Short)</h2>
+      <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Enable <strong>Short ON</strong> on Robotoner at the far end, then enter resistance (Ω) from the near-end meter to calculate total cable length and fault location.</p>
+      <div class="calc-grid">
+        <div class="field">
+          <label for="calcGauge">Wire Gauge</label>
+          <select id="calcGauge">
+            <option value="awg26">26 AWG (81.62 Ω/kft)</option>
+            <option value="awg24" selected>24 AWG (51.34 Ω/kft)</option>
+            <option value="awg22">22 AWG (32.28 Ω/kft)</option>
+            <option value="awg19">19 AWG (16.10 Ω/kft)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="calcLoop">Loop Resistance (Ω)</label>
+          <input id="calcLoop" type="number" step="0.01" min="0.01" value="51.34" />
+        </div>
+        <div class="field">
+          <label for="calcFault">Fault Resistance (Ω, optional)</label>
+          <input id="calcFault" type="number" step="0.01" min="0" placeholder="e.g. 18.0" />
+        </div>
+        <div class="field">
+          <label for="calcTemp">Cable Temp (°F)</label>
+          <input id="calcTemp" type="number" step="1" value="68" />
+        </div>
+      </div>
+      <button id="calcBtn" type="button" class="btn-active">Calculate Distance &amp; Break Position</button>
+      <div id="calcOut" style="display:none;">
+        <div class="calc-results">
+          <div class="res-box"><div class="res-label">Total Cable Length</div><div id="resTotal" class="res-val">—</div></div>
+          <div class="res-box"><div class="res-label">Fault / Break Distance</div><div id="resFault" class="res-val">—</div></div>
+          <div class="res-box"><div class="res-label">Loop Ω / 1,000 ft</div><div id="resRate" class="res-val">—</div></div>
+        </div>
+        <div id="cableTrack" class="cable-track" style="display:none;">
+          <div class="cable-bar"><div id="faultMarker" class="fault-marker" style="left:0%"></div></div>
+          <div class="cable-ends"><span>Near End (Meter · 0 ft)</span><span id="faultPctLabel">—</span><span id="farEndLabel">Far End (Robotoner Short)</span></div>
+        </div>
+      </div>
+    </section>
+
     <section id="copperPanel" class="panel" style="display:none;">
       <h2>Copper Wire Diagnostics &amp; Voltage Sense</h2>
       <div id="voltGrid" class="volt-grid"></div>
@@ -318,6 +402,20 @@
     const refreshBtn = document.getElementById('refreshBtn');
     const allOffBtn = document.getElementById('allOffBtn');
     const copperPanel = document.getElementById('copperPanel');
+    const copperCalcPanel = document.getElementById('copperCalcPanel');
+    const calcBtn = document.getElementById('calcBtn');
+    const calcGauge = document.getElementById('calcGauge');
+    const calcLoop = document.getElementById('calcLoop');
+    const calcFault = document.getElementById('calcFault');
+    const calcTemp = document.getElementById('calcTemp');
+    const calcOut = document.getElementById('calcOut');
+    const resTotal = document.getElementById('resTotal');
+    const resFault = document.getElementById('resFault');
+    const resRate = document.getElementById('resRate');
+    const cableTrack = document.getElementById('cableTrack');
+    const faultMarker = document.getElementById('faultMarker');
+    const faultPctLabel = document.getElementById('faultPctLabel');
+    const farEndLabel = document.getElementById('farEndLabel');
     const voltGrid = document.getElementById('voltGrid');
     const copperI2c = document.getElementById('copperI2c');
     const pinTestWrap = document.getElementById('pinTestWrap');
@@ -454,6 +552,7 @@
 
       const hasCopper = kind === 'copper_toner' || !!status.copper;
       const hasPinFn = (status.functions || []).includes('pin');
+      copperCalcPanel.style.display = kind === 'copper_toner' ? '' : 'none';
       if (hasCopper || hasPinFn) {
         copperPanel.style.display = '';
         renderAnalogMeters(status.copper && status.copper.analog_v);
@@ -517,14 +616,14 @@
         bothCard.innerHTML = `
           <div class="card-head">
             <div>
-              <div class="ch-label"><span class="lead-dot both"></span>Both Leads · Red + Black</div>
-              <div class="card-title">Red &amp; Black Together</div>
+              <div class="ch-label"><span class="lead-dot both"></span>Far-End Short · Red ↔ Black</div>
+              <div class="card-title">Short Line (Test Loop)</div>
             </div>
-            <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'BOTH ON' : 'OFF'}</span>
+            <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'SHORTED' : 'OPEN'}</span>
           </div>
           <div class="card-controls">
             <button type="button" class="${bothOn ? 'btn-active' : ''}" data-action="both-toggle" data-ch="both" data-next="${!bothOn}">
-              ${bothOn ? 'Both OFF' : 'Both ON'}
+              ${bothOn ? 'Short OFF' : 'Short ON'}
             </button>
             <div class="pulse-row">
               <span>${cfg.pulseTitle}</span>
@@ -701,6 +800,37 @@
         addLog(`All Off error: ${err.message}`, true);
       } finally {
         setBusy(false);
+      }
+    });
+
+    calcBtn.addEventListener('click', async () => {
+      const loop_ohms = parseFloat(calcLoop.value);
+      const faultRaw = calcFault.value.trim();
+      const fault_ohms = faultRaw === '' ? null : parseFloat(faultRaw);
+      const tempRaw = calcTemp.value.trim();
+      const temp_f = tempRaw === '' ? null : parseFloat(tempRaw);
+      try {
+        const res = await apiCall('/api/copper/calculate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gauge: calcGauge.value, loop_ohms, fault_ohms, temp_f }),
+        });
+        calcOut.style.display = '';
+        resTotal.textContent = `${res.total_distance_ft.toFixed(1)} ft (${res.total_distance_m.toFixed(1)} m)`;
+        resRate.textContent = `${res.effective_ohms_per_1000ft.toFixed(2)} Ω`;
+        farEndLabel.textContent = `Far End (${res.total_distance_ft.toFixed(0)} ft)`;
+        if (res.fault_distance_ft != null) {
+          resFault.textContent = `${res.fault_distance_ft.toFixed(1)} ft (${res.fault_distance_m.toFixed(1)} m)`;
+          cableTrack.style.display = '';
+          faultMarker.style.left = `${res.fault_pct.toFixed(1)}%`;
+          faultPctLabel.textContent = `Break at ${res.fault_pct.toFixed(1)}% (${res.fault_distance_ft.toFixed(1)} ft)`;
+        } else {
+          resFault.textContent = 'Enter Fault Ω';
+          cableTrack.style.display = 'none';
+        }
+        addLog(`Copper calc: ${res.total_distance_ft.toFixed(1)} ft (${res.gauge.toUpperCase()})`);
+      } catch (err) {
+        addLog(`Calc error: ${err.message}`, true);
       }
     });
 

@@ -175,6 +175,7 @@ async fn main() {
             post(pulse_both_device),
         )
         .route("/api/devices/{device_id}/pin-test", post(device_pin_test))
+        .route("/api/copper/calculate", post(copper_calculate))
         // Backwards-compatible single-device routes
         .route("/api/status", get(get_status))
         .route("/api/relays/{channel}/set", post(set_relay))
@@ -353,4 +354,10 @@ async fn all_off(
 ) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
     let ctrl = state.controller_for(&state.default_device_id).await?;
     Ok(Json(ctrl.all_off().await?))
+}
+
+async fn copper_calculate(
+    Json(body): Json<starburst_core::CopperCalculationRequest>,
+) -> Result<Json<starburst_core::CopperCalculationResult>, ApiError> {
+    Ok(Json(starburst_core::calculate_copper_line(&body)?))
 }
