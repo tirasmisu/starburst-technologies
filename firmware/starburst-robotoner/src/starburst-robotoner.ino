@@ -61,25 +61,46 @@ double batteryV = 0.0;
 String batteryState = "unknown";
 String powerSource = "unknown";
 
+// Future hardware speaker / piezo buzzer pin. Set to a real GPIO (e.g. D5) once wired.
+#define BUZZER_PIN PIN_INVALID
+
 double cellStrength = -1.0;
 double cellQuality = -1.0;
+bool shakeTestActive = false;
+unsigned long glitchCount = 0;
+int lastSenseAdc[6] = { 0, 0, 0, 0, 0, 0 };
 String i2cDevices = "none";
 String analogV = "";
 String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.4.0-starburst-robotoner";
+String fwVersion = "0.5.0-starburst-robotoner";
 
 void updateTelemetryJson() {
-    char buf[256];
+    char buf[280];
     snprintf(buf, sizeof(buf),
-        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\",\"rs\":%.0f,\"rq\":%.0f,\"i2c\":\"%s\",\"av\":\"%s\"}",
+        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\",\"rs\":%.0f,\"rq\":%.0f,\"gc\":%lu,\"i2c\":\"%s\",\"av\":\"%s\"}",
         relayMask, uptimeSec, resetReason.c_str(),
         batteryPct, batteryV, batteryState.c_str(), powerSource.c_str(),
-        cellStrength, cellQuality,
+        cellStrength, cellQuality, glitchCount,
         i2cDevices.c_str(), analogV.c_str());
     telemetryJson = String(buf);
+}
+
+int handlePing(String arg) {
+    (void)arg;
+    // TODO(hardware): Once a piezo speaker/buzzer is wired to BUZZER_PIN, this plays 3 audible locate beeps.
+    // Onboard RGB LED is enclosed inside the box and not used for visual locate.
+    if (BUZZER_PIN != PIN_INVALID) {
+        for (int i = 0; i < 3; i++) {
+            tone(BUZZER_PIN, 2400, 150);
+            delay(220);
+        }
+        return 1;
+    }
+    Serial.println("ROBO PING (speaker not wired yet)");
+    return 1;
 }
 
 constexpr pin_t ALL_TEST_PINS[] = {
@@ -198,12 +219,32 @@ int applyCommandCstr(const char* raw) {
     }
 
     if (strcmp(buf, "all:off") == 0) {
+        shakeTestActive = false;
         for (int i = 0; i < 3; i++) {
             pulseActive[i] = false;
             relayStates[i] = false;
         }
         applyRelayOutputs();
         return relayMask;
+    }
+
+    if (strcmp(buf, "shake:on") == 0) {
+        glitchCount = 0;
+        lastSenseAdc[0] = analogRead(A0);
+        lastSenseAdc[1] = analogRead(A1);
+        lastSenseAdc[2] = analogRead(A2);
+        lastSenseAdc[3] = analogRead(A3);
+        lastSenseAdc[4] = analogRead(A4);
+        lastSenseAdc[5] = analogRead(A5);
+        shakeTestActive = true;
+        updateTelemetryJson();
+        return 0;
+    }
+
+    if (strcmp(buf, "shake:off") == 0) {
+        shakeTestActive = false;
+        updateTelemetryJson();
+        return static_cast<int>(glitchCount);
     }
 
     if (strncmp(buf, "both:", 5) == 0) {
@@ -394,6 +435,7 @@ void setup() {
 
     Particle.function("relay", handleRelayCommand);
     Particle.function("pin", handlePinTest);
+    Particle.function("ping", handlePing);
     Particle.variable("relay_mask", relayMask);
     Particle.variable("fw_version", fwVersion);
     Particle.variable("i2c_devices", i2cDevices);
@@ -467,6 +509,22 @@ void loop() {
     if (pinTestActive && static_cast<int32_t>(now - pinTestEndMs) >= 0) {
         digitalWrite(pinTestPin, LOW);
         pinTestActive = false;
+    }
+
+    // ~100 Hz intermittent-fault / shake-test watcher (catches momentary dropouts > ~0.35V).
+    static system_tick_t lastShakeMs = 0;
+    if (shakeTestActive && (now - lastShakeMs) >= 10) {
+        lastShakeMs = now;
+        constexpr pin_t SENSE_PINS[6] = { A0, A1, A2, A3, A4, A5 };
+        for (int i = 0; i < 6; i++) {
+            int sample = analogRead(SENSE_PINS[i]);
+            int diff = sample - lastSenseAdc[i];
+            if (diff < 0) diff = -diff;
+            if (diff > 430) {
+                glitchCount++;
+            }
+            lastSenseAdc[i] = sample;
+        }
     }
 
     if (bleReady && bleStateDirty) {

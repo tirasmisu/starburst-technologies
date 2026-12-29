@@ -188,3 +188,107 @@ pub fn calculate_open_break(req: &OpenBreakRequest) -> Result<OpenBreakResult, C
         distance_m,
     })
 }
+
+/// One uniform-gauge segment inside a mixed-gauge outside-plant copper run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CableSegment {
+    pub gauge: WireGauge,
+    pub length_ft: f64,
+}
+
+/// Inputs for locating a fault along a multi-segment mixed-gauge copper run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MixedGaugeRequest {
+    pub segments: Vec<CableSegment>,
+    pub fault_ohms: f64,
+    pub temp_f: Option<f64>,
+}
+
+/// Fault location mapped onto the exact segment and footage of a mixed-gauge run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MixedGaugeResult {
+    pub total_length_ft: f64,
+    pub total_loop_ohms: f64,
+    pub fault_ohms: f64,
+    pub fault_distance_ft: f64,
+    pub fault_distance_m: f64,
+    pub fault_pct: f64,
+    pub fault_segment_index: usize,
+    pub fault_segment_gauge: WireGauge,
+    pub offset_in_segment_ft: f64,
+}
+
+/// Walk stacked copper segments sequentially to locate a fault resistance (Ω) precisely.
+pub fn calculate_mixed_gauge(req: &MixedGaugeRequest) -> Result<MixedGaugeResult, CoreError> {
+    if req.segments.is_empty() {
+        return Err(CoreError::Protocol(
+            "at least one cable segment is required".to_string(),
+        ));
+    }
+    if !req.fault_ohms.is_finite() || req.fault_ohms < 0.0 {
+        return Err(CoreError::Protocol(
+            "fault_ohms must be zero or positive".to_string(),
+        ));
+    }
+
+    let temp_f = req.temp_f.unwrap_or(68.0);
+    let temp_c = (temp_f - 32.0) * (5.0 / 9.0);
+    let temp_factor = 1.0 + COPPER_TEMP_COEFF_PER_C * (temp_c - 20.0);
+    if !temp_factor.is_finite() || temp_factor <= 0.0 {
+        return Err(CoreError::Protocol(
+            "temperature out of valid physical range".to_string(),
+        ));
+    }
+
+    let mut total_length_ft = 0.0;
+    let mut total_loop_ohms = 0.0;
+    for seg in &req.segments {
+        if !seg.length_ft.is_finite() || seg.length_ft <= 0.0 {
+            return Err(CoreError::Protocol(
+                "segment length_ft must be positive".to_string(),
+            ));
+        }
+        total_length_ft += seg.length_ft;
+        total_loop_ohms += (seg.length_ft / 1000.0) * seg.gauge.loop_ohms_per_1000ft_at_20c() * temp_factor;
+    }
+
+    if req.fault_ohms > total_loop_ohms {
+        return Err(CoreError::Protocol(
+            "fault_ohms exceeds total mixed-gauge loop resistance".to_string(),
+        ));
+    }
+
+    let mut remaining_ohms = req.fault_ohms;
+    let mut cumulative_ft = 0.0;
+    let mut fault_segment_index = req.segments.len() - 1;
+    let mut fault_segment_gauge = req.segments[fault_segment_index].gauge;
+    let mut offset_in_segment_ft = req.segments[fault_segment_index].length_ft;
+
+    for (idx, seg) in req.segments.iter().enumerate() {
+        let rate = seg.gauge.loop_ohms_per_1000ft_at_20c() * temp_factor;
+        let seg_ohms = (seg.length_ft / 1000.0) * rate;
+        if remaining_ohms <= seg_ohms || idx == req.segments.len() - 1 {
+            fault_segment_index = idx;
+            fault_segment_gauge = seg.gauge;
+            offset_in_segment_ft = (remaining_ohms / rate * 1000.0).clamp(0.0, seg.length_ft);
+            cumulative_ft += offset_in_segment_ft;
+            break;
+        }
+        remaining_ohms -= seg_ohms;
+        cumulative_ft += seg.length_ft;
+    }
+
+    let fault_pct = ((req.fault_ohms / total_loop_ohms) * 100.0).clamp(0.0, 100.0);
+
+    Ok(MixedGaugeResult {
+        total_length_ft,
+        total_loop_ohms,
+        fault_ohms: req.fault_ohms,
+        fault_distance_ft: cumulative_ft,
+        fault_distance_m: cumulative_ft * FEET_TO_METERS,
+        fault_pct,
+        fault_segment_index,
+        fault_segment_gauge,
+        offset_in_segment_ft,
+    })
+}

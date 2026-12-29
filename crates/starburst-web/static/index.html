@@ -41,6 +41,35 @@
       --active-text: #fde68a;
     }
 
+    /* High-contrast Daylight Mode for outdoor sunlight & glove-friendly use */
+    body[data-theme="daylight"] {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-elevated: #e2e8f0;
+      --border: #94a3b8;
+      --text: #0f172a;
+      --muted: #334155;
+    }
+    body[data-theme="daylight"] .kv,
+    body[data-theme="daylight"] .res-box,
+    body[data-theme="daylight"] .volt-card,
+    body[data-theme="daylight"] .history-item,
+    body[data-theme="daylight"] .field input,
+    body[data-theme="daylight"] .field select,
+    body[data-theme="daylight"] .ticket-input,
+    body[data-theme="daylight"] .tag-note,
+    body[data-theme="daylight"] .swatch-btn {
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    body[data-theme="daylight"] .res-val { color: #b45309; }
+    body[data-theme="daylight"] .device-id,
+    body[data-theme="daylight"] .mode-banner strong,
+    body[data-theme="daylight"] .history-title { color: #0f172a; }
+    body[data-theme="daylight"] .history-pre,
+    body[data-theme="daylight"] .log-list,
+    body[data-theme="daylight"] .gps-info { color: #1e293b; }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -446,6 +475,7 @@
         <span id="batBadge" class="badge">Battery: —</span>
         <span id="modeBadge" class="badge"><span class="dot"></span>Connecting…</span>
         <span id="connBadge" class="badge"><span class="dot"></span>Status</span>
+        <button id="themeBtn" type="button" style="padding:5px 10px;font-size:0.76rem;border-radius:999px;">Daylight</button>
       </div>
     </header>
 
@@ -470,6 +500,8 @@
         <div id="deviceId" class="device-id">Device: —</div>
       </div>
       <div class="toolbar-actions">
+        <button id="sweepBtn" type="button" style="display:none;">Sweep L1→L2→L3</button>
+        <button id="lockBtn" type="button">🔓 Lock</button>
         <button id="refreshBtn" type="button">Refresh</button>
         <button id="allOffBtn" class="btn-danger" type="button">All Off</button>
       </div>
@@ -482,6 +514,7 @@
       <div class="calc-tabs">
         <button id="tabLoop" type="button" class="calc-tab active">Loop Short (Ω)</button>
         <button id="tabOpen" type="button" class="calc-tab">Open Break (nF)</button>
+        <button id="tabMixed" type="button" class="calc-tab">Mixed Gauge</button>
       </div>
       <div id="loopCalcView">
         <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Enable <strong>Short ON</strong> on Robotoner at the far end, then enter resistance (Ω) from the near-end meter to calculate total cable length and fault location.</p>
@@ -549,6 +582,27 @@
           </div>
         </div>
       </div>
+      <div id="mixedCalcView" style="display:none;">
+        <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Stack multiple wire gauges for real outside-plant feeder + drop runs to find the exact segment and footage of a break.</p>
+        <div class="calc-grid">
+          <div class="field"><label for="m1Gauge">Seg 1 Gauge</label><select id="m1Gauge"><option value="awg19">19 AWG</option><option value="awg22" selected>22 AWG</option><option value="awg24">24 AWG</option><option value="awg26">26 AWG</option></select></div>
+          <div class="field"><label for="m1Len">Seg 1 Length (ft)</label><input id="m1Len" type="number" min="1" value="1000" /></div>
+          <div class="field"><label for="m2Gauge">Seg 2 Gauge</label><select id="m2Gauge"><option value="awg19">19 AWG</option><option value="awg22">22 AWG</option><option value="awg24" selected>24 AWG</option><option value="awg26">26 AWG</option></select></div>
+          <div class="field"><label for="m2Len">Seg 2 Length (ft, 0=skip)</label><input id="m2Len" type="number" min="0" value="1000" /></div>
+          <div class="field"><label for="m3Gauge">Seg 3 Gauge</label><select id="m3Gauge"><option value="awg19">19 AWG</option><option value="awg22">22 AWG</option><option value="awg24">24 AWG</option><option value="awg26" selected>26 AWG</option></select></div>
+          <div class="field"><label for="m3Len">Seg 3 Length (ft, 0=skip)</label><input id="m3Len" type="number" min="0" value="0" /></div>
+          <div class="field"><label for="mFault">Fault Resistance (Ω)</label><input id="mFault" type="number" step="0.01" min="0" value="45.0" /></div>
+          <div class="field"><label for="mTemp">Temp (°F)</label><input id="mTemp" type="number" value="68" /></div>
+        </div>
+        <button id="mixedCalcBtn" type="button" class="btn-active">Calculate Mixed-Gauge Break</button>
+        <div id="mixedCalcOut" style="display:none;">
+          <div class="calc-results">
+            <div class="res-box"><div class="res-label">Break Location</div><div id="resMixedLoc" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">Exact Segment</div><div id="resMixedSeg" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">Total Run / Loop Ω</div><div id="resMixedTotal" class="res-val">—</div></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="panel">
@@ -556,6 +610,7 @@
       <div class="field-tools">
         <div id="gpsInfo" class="gps-info">No GPS pin saved for this box yet.</div>
         <div class="field-tools-actions">
+          <button id="pingBtn" type="button" style="padding:7px 12px;font-size:0.8rem;">Ping Box (Speaker)</button>
           <button id="dropPinBtn" type="button" style="padding:7px 12px;font-size:0.8rem;">Drop Box GPS Pin</button>
           <button id="clearPinBtn" type="button" style="padding:7px 12px;font-size:0.8rem;display:none;">Clear Pin</button>
         </div>
@@ -585,7 +640,14 @@
     </section>
 
     <section id="copperPanel" class="panel" style="display:none;">
-      <h2>Copper Wire Diagnostics &amp; Voltage Sense</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <h2 style="margin:0;">Copper Wire Diagnostics &amp; Voltage Sense</h2>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span id="glitchBadge" class="badge">Glitches: 0</span>
+          <button id="shakeBtn" type="button" style="padding:5px 10px;font-size:0.76rem;">Start Shake Test</button>
+        </div>
+      </div>
+      <div id="foreignVoltWarn" class="low-bat-banner" style="margin-bottom:10px;"></div>
       <div id="voltGrid" class="volt-grid"></div>
       <div id="copperI2c" class="kv">I2C Bus: —</div>
       <div id="pinTestWrap" style="display:none;">
@@ -656,7 +718,63 @@
     const clearQueueBtn = document.getElementById('clearQueueBtn');
     const historyList = document.getElementById('historyList');
     const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+    const themeBtn = document.getElementById('themeBtn');
+    const lockBtn = document.getElementById('lockBtn');
+    const sweepBtn = document.getElementById('sweepBtn');
+    const pingBtn = document.getElementById('pingBtn');
+    const shakeBtn = document.getElementById('shakeBtn');
+    const glitchBadge = document.getElementById('glitchBadge');
+    const foreignVoltWarn = document.getElementById('foreignVoltWarn');
+    const tabMixed = document.getElementById('tabMixed');
+    const mixedCalcView = document.getElementById('mixedCalcView');
+    const mixedCalcBtn = document.getElementById('mixedCalcBtn');
+    const mixedCalcOut = document.getElementById('mixedCalcOut');
+    const resMixedLoc = document.getElementById('resMixedLoc');
+    const resMixedSeg = document.getElementById('resMixedSeg');
+    const resMixedTotal = document.getElementById('resMixedTotal');
     const voltGrid = document.getElementById('voltGrid');
+
+    let testLocked = false;
+    let sweepOn = false;
+    let shakeOn = false;
+    const batSamples = {};
+
+    function applyTheme(t) {
+      document.body.dataset.theme = t;
+      themeBtn.textContent = t === 'daylight' ? 'Dark Mode' : 'Daylight';
+      localStorage.setItem('sb_theme', t);
+    }
+    applyTheme(localStorage.getItem('sb_theme') || 'dark');
+    themeBtn.addEventListener('click', () => {
+      applyTheme(document.body.dataset.theme === 'daylight' ? 'dark' : 'daylight');
+    });
+
+    lockBtn.addEventListener('click', () => {
+      testLocked = !testLocked;
+      lockBtn.textContent = testLocked ? '🔒 Locked' : '🔓 Lock';
+      lockBtn.className = testLocked ? 'btn-active' : '';
+      addLog(testLocked ? 'Active Test Lock ENABLED (relay clicks & All Off guarded)' : 'Active Test Lock released');
+    });
+
+    function estimateRuntime(devId, pct, state) {
+      if (state === 'charging' || state === 'charged' || pct == null || pct < 0) return '';
+      const now = Date.now();
+      const s = batSamples[devId];
+      if (!s) {
+        batSamples[devId] = { pct, time: now };
+        return '';
+      }
+      const hours = (now - s.time) / 3600000;
+      const drop = s.pct - pct;
+      if (hours >= 0.03 && drop >= 0.5) {
+        const ratePctPerHr = drop / hours;
+        const hrsLeft = pct / ratePctPerHr;
+        const h = Math.floor(hrsLeft);
+        const m = Math.round((hrsLeft - h) * 60);
+        return ` · ~${h}h ${m}m left`;
+      }
+      return '';
+    }
 
     const COPPER_COLORS = [
       { id: 'w-bl', name: 'W/BL', css: 'linear-gradient(135deg,#f8fafc 50%,#2563eb 50%)' },
@@ -980,9 +1098,10 @@
         const pct = b.charge_pct != null && b.charge_pct >= 0 ? `${Math.round(b.charge_pct)}%` : 'No Battery';
         const volts = b.voltage != null ? `${b.voltage.toFixed(2)}V` : '';
         const st = b.state || '';
+        const eta = estimateRuntime(status.device_id, b.charge_pct, st);
         const isLow = b.charge_pct != null && b.charge_pct >= 0 && b.charge_pct < 20;
         batBadge.className = 'badge ' + (isLow ? 'mock' : (st === 'charging' || st === 'charged' ? 'live' : ''));
-        batBadge.textContent = `Battery: ${pct}${volts ? ' · ' + volts : ''}${st ? ' · ' + st : ''}`;
+        batBadge.textContent = `Battery: ${pct}${volts ? ' · ' + volts : ''}${st ? ' · ' + st : ''}${eta}`;
         if (isLow) {
           lowBatBanner.style.display = 'flex';
           lowBatBanner.textContent = `⚠️ Low Battery Alert: ${status.name || status.device_id} is at ${Math.round(b.charge_pct)}% (${volts || '—'}, ${st || 'discharging'}). Charge soon to prevent LTE drops.`;
@@ -997,10 +1116,27 @@
 
       const hasCopper = kind === 'copper_toner' || !!status.copper;
       const hasPinFn = (status.functions || []).includes('pin');
+      sweepBtn.style.display = kind === 'fiber_vfl' ? '' : 'none';
       copperCalcPanel.style.display = kind === 'copper_toner' ? '' : 'none';
       if (hasCopper || hasPinFn) {
         copperPanel.style.display = '';
-        renderAnalogMeters(status.copper && status.copper.analog_v);
+        const av = status.copper && status.copper.analog_v;
+        renderAnalogMeters(av);
+        const highVoltPins = [];
+        if (av) {
+          for (const part of av.trim().split(/\s+/)) {
+            const [p, raw] = part.split('=');
+            if (parseFloat(raw) >= 2.5) highVoltPins.push(`${p}=${parseFloat(raw).toFixed(2)}V`);
+          }
+        }
+        if (highVoltPins.length > 0) {
+          foreignVoltWarn.style.display = 'flex';
+          foreignVoltWarn.textContent = `⚠️ Voltage Detected on Line (${highVoltPins.join(', ')}) — verify before closing Far-End Short!`;
+        } else {
+          foreignVoltWarn.style.display = 'none';
+        }
+        const gc = status.copper && status.copper.glitch_count != null ? status.copper.glitch_count : 0;
+        glitchBadge.textContent = `Glitches: ${gc}`;
         copperI2c.textContent = `I2C Bus Scan: ${(status.copper && status.copper.i2c_devices) || 'waiting for live telemetry…'}`;
         pinTestWrap.style.display = hasPinFn ? '' : 'none';
       } else {
@@ -1166,6 +1302,10 @@
         return;
       }
       if (busy) return;
+      if (testLocked) {
+        addLog('Active Test Lock is ON — unlock before changing relays', true);
+        return;
+      }
       setBusy(true);
       let pendingReq = null;
       try {
@@ -1277,6 +1417,10 @@
 
     allOffBtn.addEventListener('click', async () => {
       if (busy) return;
+      if (testLocked) {
+        addLog('Active Test Lock is ON — unlock before turning All Off', true);
+        return;
+      }
       setBusy(true, 'Turning All Off…');
       try {
         for (const ch of Object.keys(pulseEnds)) delete pulseEnds[ch];
@@ -1299,17 +1443,101 @@
       saveTag(lastStatus.device_id, ch, tag);
     });
 
-    tabLoop.addEventListener('click', () => {
-      tabLoop.classList.add('active');
-      tabOpen.classList.remove('active');
-      loopCalcView.style.display = '';
-      openCalcView.style.display = 'none';
+    function showCalcTab(which) {
+      tabLoop.classList.toggle('active', which === 'loop');
+      tabOpen.classList.toggle('active', which === 'open');
+      tabMixed.classList.toggle('active', which === 'mixed');
+      loopCalcView.style.display = which === 'loop' ? '' : 'none';
+      openCalcView.style.display = which === 'open' ? '' : 'none';
+      mixedCalcView.style.display = which === 'mixed' ? '' : 'none';
+    }
+    tabLoop.addEventListener('click', () => showCalcTab('loop'));
+    tabOpen.addEventListener('click', () => showCalcTab('open'));
+    tabMixed.addEventListener('click', () => showCalcTab('mixed'));
+
+    mixedCalcBtn.addEventListener('click', async () => {
+      const segments = [];
+      const l1 = parseFloat(document.getElementById('m1Len').value);
+      const l2 = parseFloat(document.getElementById('m2Len').value);
+      const l3 = parseFloat(document.getElementById('m3Len').value);
+      if (l1 > 0) segments.push({ gauge: document.getElementById('m1Gauge').value, length_ft: l1 });
+      if (l2 > 0) segments.push({ gauge: document.getElementById('m2Gauge').value, length_ft: l2 });
+      if (l3 > 0) segments.push({ gauge: document.getElementById('m3Gauge').value, length_ft: l3 });
+      try {
+        const res = await apiCall('/api/copper/mixed-gauge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            segments,
+            fault_ohms: parseFloat(document.getElementById('mFault').value),
+            temp_f: parseFloat(document.getElementById('mTemp').value),
+          }),
+        });
+        mixedCalcOut.style.display = '';
+        resMixedLoc.textContent = `${res.fault_distance_ft.toFixed(1)} ft (${res.fault_distance_m.toFixed(1)} m)`;
+        resMixedSeg.textContent = `Seg ${res.fault_segment_index + 1} (${res.fault_segment_gauge.toUpperCase()}) +${res.offset_in_segment_ft.toFixed(0)} ft`;
+        resMixedTotal.textContent = `${res.total_length_ft.toFixed(0)} ft / ${res.total_loop_ohms.toFixed(2)} Ω`;
+        lastCalcSummary = `Mixed Gauge Break: ${res.fault_distance_ft.toFixed(1)} ft (Seg ${res.fault_segment_index + 1} ${res.fault_segment_gauge.toUpperCase()} +${res.offset_in_segment_ft.toFixed(0)} ft)`;
+        addLog(lastCalcSummary);
+      } catch (err) {
+        addLog(`Mixed gauge error: ${err.message}`, true);
+      }
     });
-    tabOpen.addEventListener('click', () => {
-      tabOpen.classList.add('active');
-      tabLoop.classList.remove('active');
-      openCalcView.style.display = '';
-      loopCalcView.style.display = 'none';
+
+    sweepBtn.addEventListener('click', async () => {
+      if (busy || !activeDeviceId) return;
+      const next = !sweepOn;
+      setBusy(true, next ? 'Starting Sweep…' : 'Stopping Sweep…');
+      try {
+        await apiCall(devUrl('/command'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cmd: next ? 'sweep:3000' : 'sweep:off' }),
+        });
+        sweepOn = next;
+        sweepBtn.textContent = sweepOn ? 'Stop Sweep' : 'Sweep L1→L2→L3';
+        sweepBtn.className = sweepOn ? 'btn-active' : '';
+        addLog(sweepOn ? 'Fiber Auto-Sweep started (L1 → L2 → L3 every 3s)' : 'Fiber Auto-Sweep stopped');
+      } catch (err) {
+        addLog(`Sweep error: ${err.message}`, true);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    shakeBtn.addEventListener('click', async () => {
+      if (busy || !activeDeviceId) return;
+      const next = !shakeOn;
+      setBusy(true, next ? 'Starting Shake Test…' : 'Stopping Shake Test…');
+      try {
+        const res = await apiCall(devUrl('/command'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cmd: next ? 'shake:on' : 'shake:off' }),
+        });
+        shakeOn = next;
+        shakeBtn.textContent = shakeOn ? 'Stop Shake Test' : 'Start Shake Test';
+        shakeBtn.className = shakeOn ? 'btn-active' : '';
+        if (!shakeOn) glitchBadge.textContent = `Glitches: ${res.return_value}`;
+        addLog(shakeOn ? '100 Hz Shake Test started — wiggle cable/pedestal' : `Shake Test stopped (${res.return_value} glitches detected)`);
+      } catch (err) {
+        addLog(`Shake test error: ${err.message}`, true);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    pingBtn.addEventListener('click', async () => {
+      if (busy || !activeDeviceId) return;
+      setBusy(true, 'Pinging box…');
+      try {
+        await apiCall(devUrl('/ping'), { method: 'POST' });
+        addLog('Ping sent (external speaker will beep once wired to BUZZER_PIN)');
+      } catch (err) {
+        addLog(`Ping error: ${err.message}`, true);
+      } finally {
+        setBusy(false);
+      }
     });
     openPreset.addEventListener('change', () => {
       if (openPreset.value !== 'custom') openRate.value = openPreset.value;

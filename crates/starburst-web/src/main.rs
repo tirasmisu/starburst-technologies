@@ -81,6 +81,11 @@ struct PinTestRequest {
     duration_ms: Option<u32>,
 }
 
+#[derive(Debug, Deserialize)]
+struct RawCommandRequest {
+    cmd: String,
+}
+
 struct ApiError(CoreError);
 
 impl IntoResponse for ApiError {
@@ -175,8 +180,11 @@ async fn main() {
             post(pulse_both_device),
         )
         .route("/api/devices/{device_id}/pin-test", post(device_pin_test))
+        .route("/api/devices/{device_id}/command", post(device_raw_command))
+        .route("/api/devices/{device_id}/ping", post(device_ping))
         .route("/api/copper/calculate", post(copper_calculate))
         .route("/api/copper/open-break", post(copper_open_break))
+        .route("/api/copper/mixed-gauge", post(copper_mixed_gauge))
         // Backwards-compatible single-device routes
         .route("/api/status", get(get_status))
         .route("/api/relays/{channel}/set", post(set_relay))
@@ -367,4 +375,30 @@ async fn copper_open_break(
     Json(body): Json<starburst_core::OpenBreakRequest>,
 ) -> Result<Json<starburst_core::OpenBreakResult>, ApiError> {
     Ok(Json(starburst_core::calculate_open_break(&body)?))
+}
+
+async fn copper_mixed_gauge(
+    Json(body): Json<starburst_core::MixedGaugeRequest>,
+) -> Result<Json<starburst_core::MixedGaugeResult>, ApiError> {
+    Ok(Json(starburst_core::calculate_mixed_gauge(&body)?))
+}
+
+async fn device_raw_command(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+    Json(body): Json<RawCommandRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let ctrl = state.controller_for(&device_id).await?;
+    let cmd = body.cmd.trim().to_ascii_lowercase();
+    let return_value = ctrl.call_raw_function("relay", &cmd).await?;
+    Ok(Json(json!({ "ok": return_value >= 0, "cmd": cmd, "return_value": return_value })))
+}
+
+async fn device_ping(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let ctrl = state.controller_for(&device_id).await?;
+    let return_value = ctrl.call_raw_function("ping", "beep").await?;
+    Ok(Json(json!({ "ok": return_value >= 0, "return_value": return_value })))
 }

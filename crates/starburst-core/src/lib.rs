@@ -1,3 +1,13 @@
+//! StarBurst Technologies Core Library
+//!
+//! iOS / SwiftUI Integration Notes (see `IOS_HANDOFF.md` for full spec):
+//! - Bridge via UniFFI targeting `aarch64-apple-ios` (`rustls-tls` avoids OpenSSL).
+//! - Hands-Free Control: expose `RelayController` actions via Swift `AppIntents` (Siri voice commands).
+//! - BLE Proximity & Speaker: onboard Boron RGB LED is enclosed inside the box; use BLE RSSI
+//!   proximity + `Particle.function("ping", "beep")` once the external piezo speaker is wired.
+//! - Ticket History: keep strictly on-device (`SwiftData` / `UserDefaults`), never on a server.
+//! - No auto-shutoff: intentionally omitted per hardware owner preference for now.
+
 pub mod cloud;
 pub mod copper;
 pub mod error;
@@ -6,8 +16,9 @@ pub mod protocol;
 
 pub use cloud::{ParticleCloudClient, ParticleCloudConfig, RelayController};
 pub use copper::{
-    calculate_copper_line, calculate_open_break, voltage_divider_ohms, CopperCalculationRequest,
-    CopperCalculationResult, OpenBreakRequest, OpenBreakResult, WireGauge, CAT6_NF_PER_1000FT,
+    calculate_copper_line, calculate_mixed_gauge, calculate_open_break, voltage_divider_ohms,
+    CableSegment, CopperCalculationRequest, CopperCalculationResult, MixedGaugeRequest,
+    MixedGaugeResult, OpenBreakRequest, OpenBreakResult, WireGauge, CAT6_NF_PER_1000FT,
     COPPER_TEMP_COEFF_PER_C, DEFAULT_TWISTED_PAIR_NF_PER_1000FT,
 };
 pub use error::CoreError;
@@ -255,5 +266,29 @@ mod tests {
             nf_per_1000ft: None,
         });
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn copper_mixed_gauge_fault_location() {
+        // 1000 ft of 22 AWG (32.28 Ω) + 1000 ft of 24 AWG (51.34 Ω) = 83.62 Ω total at 68°F
+        let res = calculate_mixed_gauge(&MixedGaugeRequest {
+            segments: vec![
+                CableSegment {
+                    gauge: WireGauge::Awg22,
+                    length_ft: 1000.0,
+                },
+                CableSegment {
+                    gauge: WireGauge::Awg24,
+                    length_ft: 1000.0,
+                },
+            ],
+            fault_ohms: 32.28 + 25.67, // 500 ft into segment 2 (1500 ft total)
+            temp_f: Some(68.0),
+        })
+        .unwrap();
+        assert_eq!(res.fault_segment_index, 1);
+        assert_eq!(res.fault_segment_gauge, WireGauge::Awg24);
+        assert!((res.offset_in_segment_ft - 500.0).abs() < 1.0);
+        assert!((res.fault_distance_ft - 1500.0).abs() < 1.0);
     }
 }

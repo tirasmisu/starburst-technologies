@@ -59,15 +59,22 @@ double batteryV = 0.0;
 String batteryState = "unknown";
 String powerSource = "unknown";
 
+// Future hardware speaker / piezo buzzer pin. Set to a real GPIO (e.g. D5) once wired.
+#define BUZZER_PIN PIN_INVALID
+
 double cellStrength = -1.0;
 double cellQuality = -1.0;
+bool sweepActive = false;
+uint32_t sweepIntervalMs = 3000;
+int sweepStep = 0;
+system_tick_t lastSweepMs = 0;
 String telemetryJson = "{}";
 bool cellularEnabled = false;
 int relayMask = 0;
 int uptimeSec = 0;
 unsigned long d0Glitches = 0;
 String resetReason = "unknown";
-String fwVersion = "0.10.0-starburst-vfl";
+String fwVersion = "0.11.0-starburst-vfl";
 
 void updateTelemetryJson() {
     char buf[200];
@@ -77,6 +84,21 @@ void updateTelemetryJson() {
         batteryPct, batteryV, batteryState.c_str(), powerSource.c_str(),
         cellStrength, cellQuality);
     telemetryJson = String(buf);
+}
+
+int handlePing(String arg) {
+    (void)arg;
+    // TODO(hardware): Once a piezo speaker/buzzer is wired to BUZZER_PIN, this plays 3 audible locate beeps.
+    // Onboard RGB LED is enclosed inside the box and not used for visual locate.
+    if (BUZZER_PIN != PIN_INVALID) {
+        for (int i = 0; i < 3; i++) {
+            tone(BUZZER_PIN, 2400, 150);
+            delay(220);
+        }
+        return 1;
+    }
+    Serial.println("VFL PING (speaker not wired yet)");
+    return 1;
 }
 
 String formatBatteryState(int state) {
@@ -157,6 +179,7 @@ int applyCommandCstr(const char* raw) {
     }
 
     if (strcmp(buf, "all:off") == 0) {
+        sweepActive = false;
         for (int i = 0; i < 3; i++) {
             pulseActive[i] = false;
             relayStates[i] = false;
@@ -164,6 +187,30 @@ int applyCommandCstr(const char* raw) {
         applyRelayOutputs();
         return relayMask;
     }
+
+    if (strncmp(buf, "sweep:", 6) == 0) {
+        const char* param = buf + 6;
+        if (strcmp(param, "off") == 0) {
+            sweepActive = false;
+            return relayMask;
+        }
+        long ms = (strcmp(param, "on") == 0) ? 3000 : atol(param);
+        if (ms < 500 || ms > 30000) {
+            return -3;
+        }
+        sweepIntervalMs = static_cast<uint32_t>(ms);
+        sweepStep = 0;
+        lastSweepMs = millis();
+        sweepActive = true;
+        for (int i = 0; i < 3; i++) {
+            pulseActive[i] = false;
+            relayStates[i] = (i == 0);
+        }
+        applyRelayOutputs();
+        return relayMask;
+    }
+
+    sweepActive = false;
 
     if (len < 4 || buf[1] != ':') {
         return -1;
@@ -225,6 +272,7 @@ void setup() {
     applyRelayOutputs(); // Safe boot: all relays OFF
 
     Particle.function("relay", handleRelayCommand);
+    Particle.function("ping", handlePing);
     Particle.variable("relay_mask", relayMask);
     Particle.variable("fw_version", fwVersion);
     Particle.variable("uptime_sec", uptimeSec);
@@ -361,6 +409,16 @@ void loop() {
     }
 
     bool changed = false;
+    if (sweepActive && (now - lastSweepMs) >= sweepIntervalMs) {
+        lastSweepMs = now;
+        sweepStep = (sweepStep + 1) % 3;
+        for (int i = 0; i < 3; i++) {
+            pulseActive[i] = false;
+            relayStates[i] = (i == sweepStep);
+        }
+        changed = true;
+    }
+
     for (int i = 0; i < 3; i++) {
         if (pulseActive[i] && static_cast<int32_t>(now - pulseEndMs[i]) >= 0) {
             pulseActive[i] = false;
