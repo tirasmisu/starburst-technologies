@@ -1078,7 +1078,7 @@
       },
       copper_toner: {
         subtitle: 'Copper Robotoner — Dual-Coil Latching Relay Control (50ms Pulse)',
-        banner: 'Copper Mode · 2 Latching Relay Pairs (D4/D5 Right · D6/D7 Left · 0mA Hold)',
+        banner: 'Copper Mode · Red Lead (Right D4/D5), Black Lead (Left D6/D7) & Far-End Short (0mA Hold)',
         onLabel: 'Latch ON',
         offLabel: 'Latch OFF',
         channelPrefix: 'Latching Pair',
@@ -1251,8 +1251,8 @@
 
         const isCopper = kind === 'copper_toner';
         const copperMeta = {
-          1: { dot: 'red', head: 'Right Pair · D4 Set / D5 Unset', on: 'Latch ON (D4 Red)', off: 'Latch OFF (D5 Green)' },
-          2: { dot: 'red', head: 'Left Pair · D6 Set / D7 Unset', on: 'Latch ON (D6 Red)', off: 'Latch OFF (D7 Green)' },
+          1: { dot: 'red', head: 'Red Lead (Right Pair) · D4 Set / D5 Unset', on: 'Red Lead ON (Latch)', off: 'Red Lead OFF (Unlatch)' },
+          2: { dot: 'black', head: 'Black Lead (Left Pair) · D6 Set / D7 Unset', on: 'Black Lead ON (Latch)', off: 'Black Lead OFF (Unlatch)' },
         };
         const cm = isCopper ? copperMeta[relay.channel] : null;
         const leadDot = cm ? `<span class="lead-dot ${cm.dot}"></span>` : '';
@@ -1315,8 +1315,8 @@
         bothCard.innerHTML = `
           <div class="card-head">
             <div>
-              <div class="ch-label"><span class="lead-dot red"></span>Far-End Short · Both Pairs (D4+D6 Set / D5+D7 Unset)</div>
-              <div class="card-title">Short Line (Left + Right)</div>
+              <div class="ch-label"><span class="lead-dot both"></span>Far-End Short · Red + Black (D4+D6 / D5+D7)</div>
+              <div class="card-title">Short Line (Red ↔ Black)</div>
             </div>
             <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'SHORTED' : 'OPEN'}</span>
           </div>

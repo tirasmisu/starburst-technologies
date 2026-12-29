@@ -7,7 +7,7 @@ This repo powers **StarBurst Technologies** Fiber & Copper field-verification ha
 | Device Name | Device ID | Kind | Firmware | Channels / Role |
 | --- | --- | --- | --- | --- |
 | `Wireless_Multi-VFL` | `e00fce68b95a20483e95b3c8` | `fiber_vfl` | `firmware/starburst-vfl` (`0.11.0`) | 3 optical VFL lasers: `L1` (`D0`), `L2` (`D1`), `L3` (`D2`) |
-| `Robotoner` | `e00fce68bd5290907b5f1e39` | `copper_toner` | `firmware/starburst-robotoner` (`0.7.0`) | **4 × Adafruit Latching Mini Relay FeatherWings (`NEC/KEM EE2-3TNU`)** wired in 2 dual-coil latching pairs: `CH1` Right (`SET = D4`, `UNSET = D5`), `CH2` Left (`SET = D6`, `UNSET = D7`). **50 ms pulses only (0 mA hold current)** — never hold coils HIGH. `D7` is **NOT** a status LED. |
+| `Robotoner` | `e00fce68bd5290907b5f1e39` | `copper_toner` | `firmware/starburst-robotoner` (`0.7.0`) | **4 × Adafruit Latching Mini Relay FeatherWings (`NEC/KEM EE2-3TNU`)** wired in 2 dual-coil latching pairs: `CH1` = **Red Lead** (Right Pair: `SET = D4`, `UNSET = D5`), `CH2` = **Black Lead** (Left Pair: `SET = D6`, `UNSET = D7`). **50 ms pulses only (0 mA hold current)** — never hold coils HIGH. `D7` is **NOT** a status LED. |
 
 > **Important Hardware Notes:**
 > - Particle Boron LTE has **LTE Cellular + BLE 5.0** (no Wi-Fi chip).
