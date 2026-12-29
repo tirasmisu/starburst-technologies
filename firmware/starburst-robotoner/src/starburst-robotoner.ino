@@ -67,7 +67,7 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.2.0-starburst-robotoner";
+String fwVersion = "0.3.0-starburst-robotoner";
 
 void updateTelemetryJson() {
     char buf[220];
@@ -198,6 +198,37 @@ int applyCommandCstr(const char* raw) {
         for (int i = 0; i < 3; i++) {
             pulseActive[i] = false;
             relayStates[i] = false;
+        }
+        applyRelayOutputs();
+        return relayMask;
+    }
+
+    if (strncmp(buf, "both:", 5) == 0) {
+        const char* action = buf + 5;
+        if (strcmp(action, "on") == 0) {
+            pulseActive[0] = false;
+            pulseActive[1] = false;
+            relayStates[0] = true;
+            relayStates[1] = true;
+        } else if (strcmp(action, "off") == 0) {
+            pulseActive[0] = false;
+            pulseActive[1] = false;
+            relayStates[0] = false;
+            relayStates[1] = false;
+        } else if (strncmp(action, "pulse:", 6) == 0) {
+            long ms = atol(action + 6);
+            if (ms < static_cast<long>(MIN_PULSE_MS) || ms > static_cast<long>(MAX_PULSE_MS)) {
+                return -3;
+            }
+            system_tick_t endMs = millis() + static_cast<system_tick_t>(ms);
+            relayStates[0] = true;
+            relayStates[1] = true;
+            pulseEndMs[0] = endMs;
+            pulseEndMs[1] = endMs;
+            pulseActive[0] = true;
+            pulseActive[1] = true;
+        } else {
+            return -1;
         }
         applyRelayOutputs();
         return relayMask;

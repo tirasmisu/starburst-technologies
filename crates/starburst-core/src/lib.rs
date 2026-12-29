@@ -11,8 +11,8 @@ pub use model::{
     DEFAULT_PRODUCT_ID, MAX_PULSE_MS, MIN_PULSE_MS,
 };
 pub use protocol::{
-    encode_all_off, encode_relay_command, parse_relay_bitmask, BLE_COMMAND_CHAR_UUID,
-    BLE_SERVICE_UUID, BLE_STATE_CHAR_UUID,
+    encode_all_off, encode_both_command, encode_relay_command, parse_relay_bitmask,
+    BLE_COMMAND_CHAR_UUID, BLE_SERVICE_UUID, BLE_STATE_CHAR_UUID,
 };
 
 #[cfg(test)]
@@ -155,7 +155,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn copper_mock_has_single_channel() {
+    async fn copper_mock_has_two_channels_and_both() {
         let fiber = RelayController::new_mock(DEFAULT_BORON_DEVICE_ID)
             .status()
             .await
@@ -164,10 +164,21 @@ mod tests {
 
         let copper_ctrl = RelayController::new_mock(DEFAULT_COPPER_DEVICE_ID);
         let copper = copper_ctrl.status().await.unwrap();
-        assert_eq!(copper.relays.len(), 1);
+        assert_eq!(copper.relays.len(), 2);
         assert!(matches!(
-            copper_ctrl.set_relay(RelayChannel::Relay2, true).await,
-            Err(CoreError::InvalidChannel(2))
+            copper_ctrl.set_relay(RelayChannel::Relay3, true).await,
+            Err(CoreError::InvalidChannel(3))
         ));
+
+        let both_on = copper_ctrl.set_both(true).await.unwrap();
+        assert!(both_on.relays[0].is_on && both_on.relays[1].is_on);
+
+        let both_pulse = copper_ctrl.pulse_both(2000).await.unwrap();
+        assert!(both_pulse.relays[0].is_on && both_pulse.relays[1].is_on);
+        assert_eq!(both_pulse.relays[0].pulse_remaining_ms, Some(2000));
+        assert_eq!(both_pulse.relays[1].pulse_remaining_ms, Some(2000));
+
+        let both_off = copper_ctrl.set_both(false).await.unwrap();
+        assert!(!both_off.relays[0].is_on && !both_off.relays[1].is_on);
     }
 }

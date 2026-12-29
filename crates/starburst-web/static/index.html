@@ -174,7 +174,11 @@
       box-shadow: 0 0 0 1px var(--active-bg), 0 8px 24px rgba(0, 0, 0, 0.28);
     }
     .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-    .ch-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 700; }
+    .ch-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+    .lead-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .lead-dot.red { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.7); }
+    .lead-dot.black { background: #334155; border: 1px solid #94a3b8; }
+    .lead-dot.both { background: linear-gradient(90deg, #ef4444 50%, #334155 50%); border: 1px solid #94a3b8; }
     .card-title { margin: 3px 0 0; font-size: 0.98rem; font-weight: 600; }
     .state-pill {
       padding: 4px 10px;
@@ -325,11 +329,11 @@
         ],
       },
       copper_toner: {
-        subtitle: 'Copper Robotoner — Wire Pair & Line Diagnostics',
-        banner: 'Copper Mode · Single Copper Connection & Analog Sense',
-        onLabel: 'Tone ON',
-        offLabel: 'Tone OFF',
-        channelPrefix: 'Copper Connection',
+        subtitle: 'Copper Robotoner — Red & Black Lead Control',
+        banner: 'Copper Mode · Red Lead (CH1), Black Lead (CH2) & Both',
+        onLabel: 'Lead ON',
+        offLabel: 'Lead OFF',
+        channelPrefix: 'Copper Lead',
         pulseTitle: 'Tone Burst',
         pulses: [
           { ms: 200, label: '200ms' },
@@ -459,6 +463,16 @@
         const remainingMs = endMs ? Math.max(0, endMs - now) : 0;
         const pulseText = remainingMs > 0 ? ` · ${Math.ceil(remainingMs / 1000)}s` : '';
 
+        const isCopper = kind === 'copper_toner';
+        const leadDot = isCopper
+          ? `<span class="lead-dot ${relay.channel === 1 ? 'red' : 'black'}"></span>`
+          : '';
+        const headText = isCopper
+          ? (relay.channel === 1 ? 'Red Lead · CH1' : 'Black Lead · CH2')
+          : `${cfg.channelPrefix} ${relay.channel}`;
+        const btnOn = isCopper ? (relay.channel === 1 ? 'Red ON' : 'Black ON') : cfg.onLabel;
+        const btnOff = isCopper ? (relay.channel === 1 ? 'Red OFF' : 'Black OFF') : cfg.offLabel;
+
         const pulseButtons = cfg.pulses
           .map(p => `<button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="${p.ms}">${p.label}</button>`)
           .join('');
@@ -466,13 +480,13 @@
         card.innerHTML = `
           <div class="card-head">
             <div>
-              <div class="ch-label">${cfg.channelPrefix} ${relay.channel}</div>
+              <div class="ch-label">${leadDot}${headText}</div>
               <div class="card-title">${relay.label}</div>
             </div>
             <span class="state-pill ${relay.is_on ? 'on' : ''}">${relay.is_on ? 'ON' : 'OFF'}${pulseText}</span>
           </div>
           <button type="button" class="${relay.is_on ? 'btn-active' : ''}" data-action="toggle" data-ch="${relay.channel}" data-next="${!relay.is_on}">
-            ${relay.is_on ? cfg.offLabel : cfg.onLabel}
+            ${relay.is_on ? btnOff : btnOn}
           </button>
           <div class="pulse-row">
             <span>${cfg.pulseTitle}</span>
@@ -480,6 +494,32 @@
           </div>
         `;
         relayGrid.appendChild(card);
+      }
+
+      if (kind === 'copper_toner' && status.relays.length >= 2) {
+        const bothOn = status.relays[0].is_on && status.relays[1].is_on;
+        const bothCard = document.createElement('div');
+        bothCard.className = 'card' + (bothOn ? ' active' : '');
+        const pulseButtons = cfg.pulses
+          .map(p => `<button type="button" data-action="both-pulse" data-ch="both" data-ms="${p.ms}">${p.label}</button>`)
+          .join('');
+        bothCard.innerHTML = `
+          <div class="card-head">
+            <div>
+              <div class="ch-label"><span class="lead-dot both"></span>Both Leads · Red + Black</div>
+              <div class="card-title">Red &amp; Black Together</div>
+            </div>
+            <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'BOTH ON' : 'OFF'}</span>
+          </div>
+          <button type="button" class="${bothOn ? 'btn-active' : ''}" data-action="both-toggle" data-ch="both" data-next="${!bothOn}">
+            ${bothOn ? 'Both OFF' : 'Both ON'}
+          </button>
+          <div class="pulse-row">
+            <span>${cfg.pulseTitle}</span>
+            ${pulseButtons}
+          </div>
+        `;
+        relayGrid.appendChild(bothCard);
       }
     }
 
@@ -562,6 +602,34 @@
           }
           renderStatus(status);
           addLog(`CH${ch} pulsing for ${duration_ms < 1000 ? duration_ms + 'ms' : (duration_ms / 1000) + 's'}`);
+        } else if (btn.dataset.action === 'both-toggle') {
+          const on = btn.dataset.next === 'true';
+          delete pulseEnds[1];
+          delete pulseEnds[2];
+          const status = await apiCall(devUrl('/relays/both/set'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ on }),
+          });
+          renderStatus(status);
+          addLog(`Both leads (Red + Black) set to ${on ? 'ON' : 'OFF'}`);
+        } else if (btn.dataset.action === 'both-pulse') {
+          const duration_ms = Number(btn.dataset.ms);
+          const status = await apiCall(devUrl('/relays/both/pulse'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ duration_ms }),
+          });
+          if (duration_ms >= 1000) {
+            pulseEnds[1] = Date.now() + duration_ms;
+            pulseEnds[2] = Date.now() + duration_ms;
+          } else {
+            delete pulseEnds[1];
+            delete pulseEnds[2];
+            setTimeout(() => { if (!busy) loadStatus(); }, duration_ms + 400);
+          }
+          renderStatus(status);
+          addLog(`Both leads pulsing for ${duration_ms < 1000 ? duration_ms + 'ms' : (duration_ms / 1000) + 's'}`);
         }
       } catch (err) {
         delete pulseEnds[ch];

@@ -10,7 +10,9 @@ use crate::model::{
     BatteryInfo, CopperTelemetry, DeviceInfo, DeviceKind, RelayAction, RelayChannel, RelayState,
     SystemStatus, TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID,
 };
-use crate::protocol::{encode_all_off, encode_relay_command, parse_relay_bitmask};
+use crate::protocol::{
+    encode_all_off, encode_both_command, encode_relay_command, parse_relay_bitmask,
+};
 
 /// Configuration for connecting to a Particle Boron LTE via Particle Cloud over LTE.
 #[derive(Debug, Clone)]
@@ -601,6 +603,71 @@ impl RelayController {
                 state.is_on = true;
                 state.pulse_remaining_ms = Some(duration_ms);
                 state.last_updated_epoch_ms = now;
+            }
+        }
+
+        self.snapshot().await
+    }
+
+    pub async fn set_both(&self, on: bool) -> Result<SystemStatus, CoreError> {
+        let action = if on {
+            RelayAction::On
+        } else {
+            RelayAction::Off
+        };
+        let cmd = encode_both_command(action)?;
+        let returned_mask = match &self.backend {
+            Backend::Cloud(client) => Some(client.call_function(client.function_name(), &cmd).await?),
+            Backend::Mock { .. } => None,
+        };
+
+        {
+            let mut relays = self.relays.write().await;
+            let now = now_epoch_ms();
+            if let Some(mask) = returned_mask.filter(|&m| m >= 0) {
+                let bits = parse_relay_bitmask(mask);
+                for (i, is_on) in bits.into_iter().enumerate() {
+                    relays[i].is_on = is_on;
+                    relays[i].last_updated_epoch_ms = now;
+                }
+                relays[0].pulse_remaining_ms = None;
+                relays[1].pulse_remaining_ms = None;
+            } else {
+                for i in 0..2 {
+                    relays[i].is_on = on;
+                    relays[i].pulse_remaining_ms = None;
+                    relays[i].last_updated_epoch_ms = now;
+                }
+            }
+        }
+
+        self.snapshot().await
+    }
+
+    pub async fn pulse_both(&self, duration_ms: u32) -> Result<SystemStatus, CoreError> {
+        let cmd = encode_both_command(RelayAction::Pulse { duration_ms })?;
+        let returned_mask = match &self.backend {
+            Backend::Cloud(client) => Some(client.call_function(client.function_name(), &cmd).await?),
+            Backend::Mock { .. } => None,
+        };
+
+        {
+            let mut relays = self.relays.write().await;
+            let now = now_epoch_ms();
+            if let Some(mask) = returned_mask.filter(|&m| m >= 0) {
+                let bits = parse_relay_bitmask(mask);
+                for (i, is_on) in bits.into_iter().enumerate() {
+                    relays[i].is_on = is_on;
+                    relays[i].last_updated_epoch_ms = now;
+                }
+                relays[0].pulse_remaining_ms = Some(duration_ms);
+                relays[1].pulse_remaining_ms = Some(duration_ms);
+            } else {
+                for i in 0..2 {
+                    relays[i].is_on = true;
+                    relays[i].pulse_remaining_ms = Some(duration_ms);
+                    relays[i].last_updated_epoch_ms = now;
+                }
             }
         }
 

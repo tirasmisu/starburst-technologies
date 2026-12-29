@@ -166,6 +166,14 @@ async fn main() {
             "/api/devices/{device_id}/relays/all-off",
             post(all_off_device),
         )
+        .route(
+            "/api/devices/{device_id}/relays/both/set",
+            post(set_both_device),
+        )
+        .route(
+            "/api/devices/{device_id}/relays/both/pulse",
+            post(pulse_both_device),
+        )
         .route("/api/devices/{device_id}/pin-test", post(device_pin_test))
         // Backwards-compatible single-device routes
         .route("/api/status", get(get_status))
@@ -256,6 +264,24 @@ async fn all_off_device(
 ) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
     let ctrl = state.controller_for(&device_id).await?;
     Ok(Json(ctrl.all_off().await?))
+}
+
+async fn set_both_device(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+    Json(body): Json<SetRelayRequest>,
+) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
+    let ctrl = state.controller_for(&device_id).await?;
+    Ok(Json(ctrl.set_both(body.on).await?))
+}
+
+async fn pulse_both_device(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+    Json(body): Json<PulseRelayRequest>,
+) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
+    let ctrl = state.controller_for(&device_id).await?;
+    Ok(Json(ctrl.pulse_both(body.duration_ms).await?))
 }
 
 async fn device_pin_test(

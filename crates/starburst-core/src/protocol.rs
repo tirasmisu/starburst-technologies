@@ -27,6 +27,18 @@ pub fn encode_relay_command(
     Ok(encoded)
 }
 
+/// Encode a command targeting both Copper leads (Red CH1 + Black CH2) simultaneously.
+pub fn encode_both_command(action: RelayAction) -> Result<String, CoreError> {
+    let action = action.validate()?;
+    let encoded = match action {
+        RelayAction::On => "both:on".to_string(),
+        RelayAction::Off => "both:off".to_string(),
+        RelayAction::Toggle => "both:toggle".to_string(),
+        RelayAction::Pulse { duration_ms } => format!("both:pulse:{duration_ms}"),
+    };
+    Ok(encoded)
+}
+
 /// Encode the safety command that turns all three relays off simultaneously.
 pub fn encode_all_off() -> &'static str {
     "all:off"
