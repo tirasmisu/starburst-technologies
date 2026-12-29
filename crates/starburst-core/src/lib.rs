@@ -45,13 +45,14 @@ mod tests {
         assert_eq!(RelayChannel::try_from(1).unwrap(), RelayChannel::Relay1);
         assert_eq!(RelayChannel::try_from(2).unwrap(), RelayChannel::Relay2);
         assert_eq!(RelayChannel::try_from(3).unwrap(), RelayChannel::Relay3);
+        assert_eq!(RelayChannel::try_from(4).unwrap(), RelayChannel::Relay4);
         assert!(matches!(
             RelayChannel::try_from(0),
             Err(CoreError::InvalidChannel(0))
         ));
         assert!(matches!(
-            RelayChannel::try_from(4),
-            Err(CoreError::InvalidChannel(4))
+            RelayChannel::try_from(5),
+            Err(CoreError::InvalidChannel(5))
         ));
     }
 
@@ -96,10 +97,10 @@ mod tests {
 
     #[test]
     fn relay_bitmask_decoding() {
-        assert_eq!(parse_relay_bitmask(0b000), [false, false, false]);
-        assert_eq!(parse_relay_bitmask(0b001), [true, false, false]);
-        assert_eq!(parse_relay_bitmask(0b101), [true, false, true]);
-        assert_eq!(parse_relay_bitmask(0b111), [true, true, true]);
+        assert_eq!(parse_relay_bitmask(0b0000), [false, false, false, false]);
+        assert_eq!(parse_relay_bitmask(0b0001), [true, false, false, false]);
+        assert_eq!(parse_relay_bitmask(0b0101), [true, false, true, false]);
+        assert_eq!(parse_relay_bitmask(0b1111), [true, true, true, true]);
     }
 
     #[tokio::test]
@@ -176,31 +177,30 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn copper_mock_has_two_channels_and_both() {
-        let fiber = RelayController::new_mock(DEFAULT_BORON_DEVICE_ID)
-            .status()
-            .await
-            .unwrap();
+    async fn copper_mock_has_four_channels_and_both() {
+        let fiber_ctrl = RelayController::new_mock(DEFAULT_BORON_DEVICE_ID);
+        let fiber = fiber_ctrl.status().await.unwrap();
         assert_eq!(fiber.relays.len(), 3);
+        assert!(matches!(
+            fiber_ctrl.set_relay(RelayChannel::Relay4, true).await,
+            Err(CoreError::InvalidChannel(4))
+        ));
 
         let copper_ctrl = RelayController::new_mock(DEFAULT_COPPER_DEVICE_ID);
         let copper = copper_ctrl.status().await.unwrap();
-        assert_eq!(copper.relays.len(), 2);
-        assert!(matches!(
-            copper_ctrl.set_relay(RelayChannel::Relay3, true).await,
-            Err(CoreError::InvalidChannel(3))
-        ));
+        assert_eq!(copper.relays.len(), 4);
 
         let both_on = copper_ctrl.set_both(true).await.unwrap();
-        assert!(both_on.relays[0].is_on && both_on.relays[1].is_on);
+        assert!(both_on.relays[0].is_on && both_on.relays[2].is_on);
+        assert!(!both_on.relays[1].is_on && !both_on.relays[3].is_on);
 
         let both_pulse = copper_ctrl.pulse_both(2000).await.unwrap();
-        assert!(both_pulse.relays[0].is_on && both_pulse.relays[1].is_on);
+        assert!(both_pulse.relays[0].is_on && both_pulse.relays[2].is_on);
         assert_eq!(both_pulse.relays[0].pulse_remaining_ms, Some(2000));
-        assert_eq!(both_pulse.relays[1].pulse_remaining_ms, Some(2000));
+        assert_eq!(both_pulse.relays[2].pulse_remaining_ms, Some(2000));
 
         let both_off = copper_ctrl.set_both(false).await.unwrap();
-        assert!(!both_off.relays[0].is_on && !both_off.relays[1].is_on);
+        assert!(!both_off.relays[0].is_on && !both_off.relays[2].is_on);
     }
 
     #[test]

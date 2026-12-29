@@ -285,10 +285,10 @@ enum Backend {
     Mock { device_id: String },
 }
 
-/// High-level controller managing the 3 relays over either Particle Cloud LTE or offline mock mode.
+/// High-level controller managing the relays over either Particle Cloud LTE or offline mock mode.
 pub struct RelayController {
     backend: Backend,
-    relays: RwLock<[RelayState; 3]>,
+    relays: RwLock<[RelayState; 4]>,
     device_kind: RwLock<DeviceKind>,
     last_name: RwLock<Option<String>>,
     last_battery: RwLock<Option<BatteryInfo>>,
@@ -657,9 +657,9 @@ impl RelayController {
                     relays[i].last_updated_epoch_ms = now;
                 }
                 relays[0].pulse_remaining_ms = None;
-                relays[1].pulse_remaining_ms = None;
+                relays[2].pulse_remaining_ms = None;
             } else {
-                for i in 0..2 {
+                for i in [0, 2] {
                     relays[i].is_on = on;
                     relays[i].pulse_remaining_ms = None;
                     relays[i].last_updated_epoch_ms = now;
@@ -687,9 +687,9 @@ impl RelayController {
                     relays[i].last_updated_epoch_ms = now;
                 }
                 relays[0].pulse_remaining_ms = Some(duration_ms);
-                relays[1].pulse_remaining_ms = Some(duration_ms);
+                relays[2].pulse_remaining_ms = Some(duration_ms);
             } else {
-                for i in 0..2 {
+                for i in [0, 2] {
                     relays[i].is_on = true;
                     relays[i].pulse_remaining_ms = Some(duration_ms);
                     relays[i].last_updated_epoch_ms = now;
@@ -773,11 +773,11 @@ impl RelayController {
     }
 }
 
-fn visible_relays(relays: &[RelayState; 3], kind: DeviceKind) -> Vec<RelayState> {
+fn visible_relays(relays: &[RelayState; 4], kind: DeviceKind) -> Vec<RelayState> {
     relays[..kind.channel_count()].to_vec()
 }
 
-fn default_relay_states(kind: DeviceKind) -> [RelayState; 3] {
+fn default_relay_states(kind: DeviceKind) -> [RelayState; 4] {
     let now = now_epoch_ms();
     [
         RelayState {
@@ -797,6 +797,13 @@ fn default_relay_states(kind: DeviceKind) -> [RelayState; 3] {
         RelayState {
             channel: 3,
             label: RelayChannel::Relay3.label_for(kind).to_string(),
+            is_on: false,
+            pulse_remaining_ms: None,
+            last_updated_epoch_ms: now,
+        },
+        RelayState {
+            channel: 4,
+            label: RelayChannel::Relay4.label_for(kind).to_string(),
             is_on: false,
             pulse_remaining_ms: None,
             last_updated_epoch_ms: now,

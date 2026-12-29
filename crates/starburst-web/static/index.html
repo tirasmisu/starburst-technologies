@@ -212,6 +212,7 @@
     .ch-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
     .lead-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
     .lead-dot.red { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.7); }
+    .lead-dot.green { background: #22c55e; box-shadow: 0 0 6px rgba(34, 197, 94, 0.7); }
     .lead-dot.black { background: #334155; border: 1px solid #94a3b8; }
     .lead-dot.both { background: linear-gradient(90deg, #ef4444 50%, #334155 50%); border: 1px solid #94a3b8; }
     .card-title { margin: 3px 0 0; font-size: 0.98rem; font-weight: 600; }
@@ -727,11 +728,16 @@
       <div id="voltGrid" class="volt-grid"></div>
       <div id="copperI2c" class="kv">I2C Bus: —</div>
       <div id="pinTestWrap" style="display:none;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-          <p style="margin:0;font-size:0.8rem;color:var(--muted);">Toggle any Boron GPIO pin <strong>ON / OFF</strong> (all 20 pins) while watching your multimeter for continuity between Red &amp; Black:</p>
-          <button id="allPinsOffBtn" type="button" class="btn-danger" style="padding:4px 9px;font-size:0.74rem;">All Pins Off</button>
-        </div>
-        <div id="pinGrid" class="pin-grid"></div>
+        <details style="margin-top:10px;">
+          <summary style="cursor:pointer;font-size:0.8rem;color:var(--muted);font-weight:600;user-select:none;">Advanced: Raw 20-Pin GPIO Tester</summary>
+          <div style="margin-top:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+              <p style="margin:0;font-size:0.8rem;color:var(--muted);">Toggle any Boron GPIO pin <strong>ON / OFF</strong> (all 20 pins) while watching your multimeter for continuity between Red &amp; Black:</p>
+              <button id="allPinsOffBtn" type="button" class="btn-danger" style="padding:4px 9px;font-size:0.74rem;">All Pins Off</button>
+            </div>
+            <div id="pinGrid" class="pin-grid"></div>
+          </div>
+        </details>
       </div>
     </section>
 
@@ -1071,11 +1077,11 @@
         ],
       },
       copper_toner: {
-        subtitle: 'Copper Robotoner — Red & Black Lead Control',
-        banner: 'Copper Mode · Red Lead (CH1), Black Lead (CH2) & Both',
-        onLabel: 'Lead ON',
-        offLabel: 'Lead OFF',
-        channelPrefix: 'Copper Lead',
+        subtitle: 'Copper Robotoner — 4-Bank Relay Control (D4–D7)',
+        banner: 'Copper Mode · Right Bank (D4/D5), Left Bank (D6/D7) & Far-End Short (D4 + D6)',
+        onLabel: 'Relay ON',
+        offLabel: 'Relay OFF',
+        channelPrefix: 'Relay Bank',
         pulseTitle: 'Tone Burst',
         pulses: [
           { ms: 200, label: '200ms' },
@@ -1244,14 +1250,17 @@
         const pulseText = remainingMs > 0 ? ` · ${Math.ceil(remainingMs / 1000)}s` : '';
 
         const isCopper = kind === 'copper_toner';
-        const leadDot = isCopper
-          ? `<span class="lead-dot ${relay.channel === 1 ? 'red' : 'black'}"></span>`
-          : '';
-        const headText = isCopper
-          ? (relay.channel === 1 ? 'Red Lead · CH1' : 'Black Lead · CH2')
-          : `${cfg.channelPrefix} ${relay.channel}`;
-        const btnOn = isCopper ? (relay.channel === 1 ? 'Red ON' : 'Black ON') : cfg.onLabel;
-        const btnOff = isCopper ? (relay.channel === 1 ? 'Red OFF' : 'Black OFF') : cfg.offLabel;
+        const copperMeta = {
+          1: { dot: 'red', head: 'Right Bank · D4', on: 'D4 Red ON', off: 'D4 Red OFF' },
+          2: { dot: 'green', head: 'Right Bank · D5', on: 'D5 Green ON', off: 'D5 Green OFF' },
+          3: { dot: 'red', head: 'Left Bank · D6', on: 'D6 Red ON', off: 'D6 Red OFF' },
+          4: { dot: 'green', head: 'Left Bank · D7', on: 'D7 Green ON', off: 'D7 Green OFF' },
+        };
+        const cm = isCopper ? copperMeta[relay.channel] : null;
+        const leadDot = cm ? `<span class="lead-dot ${cm.dot}"></span>` : '';
+        const headText = cm ? cm.head : `${cfg.channelPrefix} ${relay.channel}`;
+        const btnOn = cm ? cm.on : cfg.onLabel;
+        const btnOff = cm ? cm.off : cfg.offLabel;
 
         const pulseButtons = cfg.pulses
           .map(p => `<button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="${p.ms}">${p.label}</button>`)
@@ -1298,8 +1307,8 @@
 
       renderGps();
 
-      if (kind === 'copper_toner' && status.relays.length >= 2) {
-        const bothOn = status.relays[0].is_on && status.relays[1].is_on;
+      if (kind === 'copper_toner' && status.relays.length >= 3) {
+        const bothOn = status.relays[0].is_on && status.relays[2].is_on;
         const bothCard = document.createElement('div');
         bothCard.className = 'card' + (bothOn ? ' active' : '');
         const pulseButtons = cfg.pulses
@@ -1308,8 +1317,8 @@
         bothCard.innerHTML = `
           <div class="card-head">
             <div>
-              <div class="ch-label"><span class="lead-dot both"></span>Far-End Short · Red ↔ Black</div>
-              <div class="card-title">Short Line (Test Loop)</div>
+              <div class="ch-label"><span class="lead-dot red"></span>Far-End Short · D4 + D6 (Red Banks)</div>
+              <div class="card-title">Short Line (Both Red Banks)</div>
             </div>
             <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'SHORTED' : 'OPEN'}</span>
           </div>

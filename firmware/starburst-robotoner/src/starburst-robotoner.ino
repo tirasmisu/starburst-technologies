@@ -10,9 +10,14 @@ SYSTEM_THREAD(ENABLED);
 
 SerialLogHandler logHandler;
 
-// Default relay pins; automatically switched to { D2, D3, D4 } if an I2C device is detected on D0/D1.
-pin_t relayPins[3] = { D0, D1, D2 };
-constexpr pin_t STATUS_LED_PIN = D7;
+// Verified Robotoner relay pinout (all active-HIGH, non-latching relays):
+//   CH1 = D4 (Right bank — Red / Short)
+//   CH2 = D5 (Right bank — Green)
+//   CH3 = D6 (Left bank — Red)
+//   CH4 = D7 (Left bank — Green)
+// NOTE: Do NOT use D7 as a status LED — it drives the Left bank Green relay!
+constexpr int NUM_RELAYS = 4;
+pin_t relayPins[NUM_RELAYS] = { D4, D5, D6, D7 };
 constexpr bool RELAY_ACTIVE_LOW = false;
 
 constexpr uint32_t MIN_PULSE_MS = 100;
@@ -41,9 +46,9 @@ BleCharacteristic stateChar(
     serviceUuid
 );
 
-volatile bool relayStates[3] = { false, false, false };
-volatile bool pulseActive[3] = { false, false, false };
-volatile system_tick_t pulseEndMs[3] = { 0, 0, 0 };
+volatile bool relayStates[NUM_RELAYS] = { false, false, false, false };
+volatile bool pulseActive[NUM_RELAYS] = { false, false, false, false };
+volatile system_tick_t pulseEndMs[NUM_RELAYS] = { 0, 0, 0, 0 };
 
 bool bleReady = false;
 volatile bool bleStateDirty = false;
@@ -75,7 +80,7 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.5.1-starburst-robotoner";
+String fwVersion = "0.6.0-starburst-robotoner";
 
 void updateTelemetryJson() {
     char buf[280];
@@ -181,7 +186,7 @@ void sampleAnalogVoltages() {
 
 void applyRelayOutputs() {
     int mask = 0;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < NUM_RELAYS; i++) {
         bool on = relayStates[i];
         int level = (on ^ RELAY_ACTIVE_LOW) ? HIGH : LOW;
         digitalWrite(relayPins[i], level);
@@ -191,7 +196,6 @@ void applyRelayOutputs() {
     }
 
     relayMask = mask;
-    digitalWrite(STATUS_LED_PIN, mask != 0 ? HIGH : LOW);
     bleStateDirty = true;
     updateTelemetryJson();
 }
@@ -221,7 +225,7 @@ int applyCommandCstr(const char* raw) {
 
     if (strcmp(buf, "all:off") == 0) {
         shakeTestActive = false;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < NUM_RELAYS; i++) {
             pulseActive[i] = false;
             relayStates[i] = false;
         }
@@ -248,18 +252,18 @@ int applyCommandCstr(const char* raw) {
         return static_cast<int>(glitchCount);
     }
 
-    if (strncmp(buf, "both:", 5) == 0) {
-        const char* action = buf + 5;
+    if (strncmp(buf, "both:", 5) == 0 || strncmp(buf, "short:", 6) == 0) {
+        const char* action = (strncmp(buf, "both:", 5) == 0) ? (buf + 5) : (buf + 6);
         if (strcmp(action, "on") == 0) {
             pulseActive[0] = false;
-            pulseActive[1] = false;
+            pulseActive[2] = false;
             relayStates[0] = true;
-            relayStates[1] = true;
+            relayStates[2] = true;
         } else if (strcmp(action, "off") == 0) {
             pulseActive[0] = false;
-            pulseActive[1] = false;
+            pulseActive[2] = false;
             relayStates[0] = false;
-            relayStates[1] = false;
+            relayStates[2] = false;
         } else if (strncmp(action, "pulse:", 6) == 0) {
             long ms = atol(action + 6);
             if (ms < static_cast<long>(MIN_PULSE_MS) || ms > static_cast<long>(MAX_PULSE_MS)) {
@@ -267,11 +271,11 @@ int applyCommandCstr(const char* raw) {
             }
             system_tick_t endMs = millis() + static_cast<system_tick_t>(ms);
             relayStates[0] = true;
-            relayStates[1] = true;
+            relayStates[2] = true;
             pulseEndMs[0] = endMs;
-            pulseEndMs[1] = endMs;
+            pulseEndMs[2] = endMs;
             pulseActive[0] = true;
-            pulseActive[1] = true;
+            pulseActive[2] = true;
         } else {
             return -1;
         }
@@ -282,7 +286,7 @@ int applyCommandCstr(const char* raw) {
     if (len < 4 || buf[1] != ':') {
         return -1;
     }
-    if (buf[0] < '1' || buf[0] > '3') {
+    if (buf[0] < '1' || buf[0] > '4') {
         return -2;
     }
 
@@ -355,7 +359,7 @@ int handlePinTest(String cmd) {
             pinMode(ALL_TEST_PINS[i], OUTPUT);
             digitalWrite(ALL_TEST_PINS[i], LOW);
         }
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < NUM_RELAYS; i++) {
             pulseActive[i] = false;
             relayStates[i] = false;
         }
@@ -423,19 +427,12 @@ void setup() {
     Serial.begin(115200);
     resetReason = formatResetReason(System.resetReason());
 
-    // Scan I2C BEFORE configuring D0/D1 as relay outputs.
+    // Scan I2C before initializing loop.
     i2cDevices = scanI2cBus();
-    if (!i2cDevices.equals("none")) {
-        // I2C hardware detected on D0/D1 -> use D2, D3, D4 for relays to avoid collisions.
-        relayPins[0] = D2;
-        relayPins[1] = D3;
-        relayPins[2] = D4;
-    }
 
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < NUM_RELAYS; i++) {
         pinMode(relayPins[i], OUTPUT);
     }
-    pinMode(STATUS_LED_PIN, OUTPUT);
     applyRelayOutputs();
     sampleAnalogVoltages();
 
@@ -501,7 +498,7 @@ void loop() {
     }
 
     bool changed = false;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < NUM_RELAYS; i++) {
         if (pulseActive[i] && static_cast<int32_t>(now - pulseEndMs[i]) >= 0) {
             pulseActive[i] = false;
             relayStates[i] = false;
