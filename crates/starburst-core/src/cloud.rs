@@ -88,6 +88,17 @@ struct ParticleVariableResponse {
 }
 
 #[derive(Debug, Deserialize)]
+struct TelemetryPacket {
+    m: Option<i64>,
+    bp: Option<f64>,
+    bv: Option<f64>,
+    bs: Option<String>,
+    ps: Option<String>,
+    i2c: Option<String>,
+    av: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct ParticleErrorResponse {
     error: Option<String>,
     error_description: Option<String>,
@@ -99,6 +110,7 @@ impl ParticleCloudClient {
             return Err(CoreError::MissingCredentials);
         }
         let http = Client::builder()
+            .timeout(std::time::Duration::from_secs(12))
             .build()
             .map_err(|e| CoreError::Http(e.to_string()))?;
         Ok(Self { config, http })
@@ -341,67 +353,131 @@ impl RelayController {
                 let info = client.get_device_info().await?;
                 let mut relays = self.relays.write().await;
 
-                // If firmware exposes a `relay_mask` integer variable, sync live state from it.
-                if info.variables.iter().any(|v| v == "relay_mask") {
-                    if let Ok(Value::Number(n)) = client.get_variable("relay_mask").await {
-                        if let Some(mask) = n.as_i64() {
-                            let bits = parse_relay_bitmask(mask);
-                            let now = now_epoch_ms();
-                            for (i, is_on) in bits.into_iter().enumerate() {
-                                relays[i].is_on = is_on;
-                                relays[i].last_updated_epoch_ms = now;
+                let has_var = |name: &str| info.variables.iter().any(|v| v == name);
+                let mut battery = None;
+                let mut copper = None;
+
+                // Fast path: 1 single CoAP round-trip for firmwares exposing compact JSON `telemetry`.
+                if has_var("telemetry") {
+                    if let Ok(Value::String(raw)) = client.get_variable("telemetry").await {
+                        if let Ok(pkt) = serde_json::from_str::<TelemetryPacket>(&raw) {
+                            if let Some(mask) = pkt.m {
+                                let bits = parse_relay_bitmask(mask);
+                                let now = now_epoch_ms();
+                                for (i, is_on) in bits.into_iter().enumerate() {
+                                    relays[i].is_on = is_on;
+                                    relays[i].last_updated_epoch_ms = now;
+                                }
+                            }
+                            if pkt.bp.is_some()
+                                || pkt.bv.is_some()
+                                || pkt.bs.is_some()
+                                || pkt.ps.is_some()
+                            {
+                                let b = BatteryInfo {
+                                    charge_pct: pkt.bp,
+                                    voltage: pkt.bv,
+                                    state: pkt.bs,
+                                    power_source: pkt.ps,
+                                };
+                                *self.last_battery.write().await = Some(b.clone());
+                                battery = Some(b);
+                            }
+                            if pkt.i2c.is_some() || pkt.av.is_some() {
+                                let c = CopperTelemetry {
+                                    i2c_devices: pkt.i2c,
+                                    analog_v: pkt.av,
+                                };
+                                *self.last_copper.write().await = Some(c.clone());
+                                copper = Some(c);
                             }
                         }
                     }
-                }
-
-                let has_var = |name: &str| info.variables.iter().any(|v| v == name);
-                let battery = if has_var("battery_pct")
-                    || has_var("battery_v")
-                    || has_var("battery_state")
-                    || has_var("power_source")
-                {
-                    let (pct_res, v_res, state_res, src_res) = tokio::join!(
-                        async {
-                            if has_var("battery_pct") {
-                                client.get_variable("battery_pct").await.ok()
-                            } else {
-                                None
-                            }
-                        },
-                        async {
-                            if has_var("battery_v") {
-                                client.get_variable("battery_v").await.ok()
-                            } else {
-                                None
-                            }
-                        },
-                        async {
-                            if has_var("battery_state") {
-                                client.get_variable("battery_state").await.ok()
-                            } else {
-                                None
-                            }
-                        },
-                        async {
-                            if has_var("power_source") {
-                                client.get_variable("power_source").await.ok()
-                            } else {
-                                None
-                            }
-                        },
-                    );
-                    let b = BatteryInfo {
-                        charge_pct: pct_res.and_then(|v| v.as_f64()),
-                        voltage: v_res.and_then(|v| v.as_f64()),
-                        state: state_res.and_then(|v| v.as_str().map(str::to_string)),
-                        power_source: src_res.and_then(|v| v.as_str().map(str::to_string)),
-                    };
-                    *self.last_battery.write().await = Some(b.clone());
-                    Some(b)
                 } else {
-                    None
-                };
+                    // Fallback for older firmware versions without `telemetry` JSON.
+                    if has_var("relay_mask") {
+                        if let Ok(Value::Number(n)) = client.get_variable("relay_mask").await {
+                            if let Some(mask) = n.as_i64() {
+                                let bits = parse_relay_bitmask(mask);
+                                let now = now_epoch_ms();
+                                for (i, is_on) in bits.into_iter().enumerate() {
+                                    relays[i].is_on = is_on;
+                                    relays[i].last_updated_epoch_ms = now;
+                                }
+                            }
+                        }
+                    }
+
+                    if has_var("battery_pct")
+                        || has_var("battery_v")
+                        || has_var("battery_state")
+                        || has_var("power_source")
+                    {
+                        let (pct_res, v_res, state_res, src_res) = tokio::join!(
+                            async {
+                                if has_var("battery_pct") {
+                                    client.get_variable("battery_pct").await.ok()
+                                } else {
+                                    None
+                                }
+                            },
+                            async {
+                                if has_var("battery_v") {
+                                    client.get_variable("battery_v").await.ok()
+                                } else {
+                                    None
+                                }
+                            },
+                            async {
+                                if has_var("battery_state") {
+                                    client.get_variable("battery_state").await.ok()
+                                } else {
+                                    None
+                                }
+                            },
+                            async {
+                                if has_var("power_source") {
+                                    client.get_variable("power_source").await.ok()
+                                } else {
+                                    None
+                                }
+                            },
+                        );
+                        let b = BatteryInfo {
+                            charge_pct: pct_res.and_then(|v| v.as_f64()),
+                            voltage: v_res.and_then(|v| v.as_f64()),
+                            state: state_res.and_then(|v| v.as_str().map(str::to_string)),
+                            power_source: src_res.and_then(|v| v.as_str().map(str::to_string)),
+                        };
+                        *self.last_battery.write().await = Some(b.clone());
+                        battery = Some(b);
+                    }
+
+                    if has_var("i2c_devices") || has_var("analog_v") {
+                        let (i2c_res, analog_res) = tokio::join!(
+                            async {
+                                if has_var("i2c_devices") {
+                                    client.get_variable("i2c_devices").await.ok()
+                                } else {
+                                    None
+                                }
+                            },
+                            async {
+                                if has_var("analog_v") {
+                                    client.get_variable("analog_v").await.ok()
+                                } else {
+                                    None
+                                }
+                            },
+                        );
+                        let c = CopperTelemetry {
+                            i2c_devices: i2c_res.and_then(|v| v.as_str().map(str::to_string)),
+                            analog_v: analog_res.and_then(|v| v.as_str().map(str::to_string)),
+                        };
+                        *self.last_copper.write().await = Some(c.clone());
+                        copper = Some(c);
+                    }
+                }
 
                 *self.last_name.write().await = info.name.clone();
                 let device_kind =
@@ -410,33 +486,6 @@ impl RelayController {
                 for ch in RelayChannel::ALL {
                     relays[ch.as_index()].label = ch.label_for(device_kind).to_string();
                 }
-
-                let copper = if has_var("i2c_devices") || has_var("analog_v") {
-                    let (i2c_res, analog_res) = tokio::join!(
-                        async {
-                            if has_var("i2c_devices") {
-                                client.get_variable("i2c_devices").await.ok()
-                            } else {
-                                None
-                            }
-                        },
-                        async {
-                            if has_var("analog_v") {
-                                client.get_variable("analog_v").await.ok()
-                            } else {
-                                None
-                            }
-                        },
-                    );
-                    let c = CopperTelemetry {
-                        i2c_devices: i2c_res.and_then(|v| v.as_str().map(str::to_string)),
-                        analog_v: analog_res.and_then(|v| v.as_str().map(str::to_string)),
-                    };
-                    *self.last_copper.write().await = Some(c.clone());
-                    Some(c)
-                } else {
-                    None
-                };
 
                 Ok(SystemStatus {
                     device_id: info.device_id,

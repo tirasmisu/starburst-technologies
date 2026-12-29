@@ -63,10 +63,21 @@ String powerSource = "unknown";
 
 String i2cDevices = "none";
 String analogV = "";
+String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.1.0-starburst-robotoner";
+String fwVersion = "0.2.0-starburst-robotoner";
+
+void updateTelemetryJson() {
+    char buf[220];
+    snprintf(buf, sizeof(buf),
+        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\",\"i2c\":\"%s\",\"av\":\"%s\"}",
+        relayMask, uptimeSec, resetReason.c_str(),
+        batteryPct, batteryV, batteryState.c_str(), powerSource.c_str(),
+        i2cDevices.c_str(), analogV.c_str());
+    telemetryJson = String(buf);
+}
 
 constexpr pin_t ALL_TEST_PINS[] = {
     D0, D1, D2, D3, D4, D5, D6, D7, D8,
@@ -157,6 +168,7 @@ void applyRelayOutputs() {
     relayMask = mask;
     digitalWrite(STATUS_LED_PIN, mask != 0 ? HIGH : LOW);
     bleStateDirty = true;
+    updateTelemetryJson();
 }
 
 int applyCommandCstr(const char* raw) {
@@ -358,6 +370,7 @@ void setup() {
     Particle.variable("battery_v", batteryV);
     Particle.variable("battery_state", batteryState);
     Particle.variable("power_source", powerSource);
+    Particle.variable("telemetry", telemetryJson);
 
     BLE.on();
     BLE.addCharacteristic(commandChar);
@@ -437,8 +450,8 @@ void loop() {
             if (disconnectedSinceMs == 0) {
                 disconnectedSinceMs = now;
             }
-            if ((now - disconnectedSinceMs) >= 45000 &&
-                (lastModemResetMs == 0 || (now - lastModemResetMs) >= 90000)) {
+            if ((now - disconnectedSinceMs) >= 120000 &&
+                (lastModemResetMs == 0 || (now - lastModemResetMs) >= 180000)) {
                 Serial.println("ROBO modem recovery: cycling Cellular.off() -> Cellular.on()");
                 lastModemResetMs = now;
                 disconnectedSinceMs = now;
@@ -460,6 +473,7 @@ void loop() {
         batteryState = formatBatteryState(System.batteryState());
         powerSource = formatPowerSource(System.powerSource());
         sampleAnalogVoltages();
+        updateTelemetryJson();
 
         if (!cellularEnabled && (batteryPct >= 10.0 || batteryV >= 3.72)) {
             cellularEnabled = true;

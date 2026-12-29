@@ -59,12 +59,22 @@ double batteryV = 0.0;
 String batteryState = "unknown";
 String powerSource = "unknown";
 
+String telemetryJson = "{}";
 bool cellularEnabled = false;
 int relayMask = 0;
 int uptimeSec = 0;
 unsigned long d0Glitches = 0;
 String resetReason = "unknown";
-String fwVersion = "0.8.2-starburst-vfl";
+String fwVersion = "0.9.0-starburst-vfl";
+
+void updateTelemetryJson() {
+    char buf[160];
+    snprintf(buf, sizeof(buf),
+        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\"}",
+        relayMask, uptimeSec, resetReason.c_str(),
+        batteryPct, batteryV, batteryState.c_str(), powerSource.c_str());
+    telemetryJson = String(buf);
+}
 
 String formatBatteryState(int state) {
     switch (state) {
@@ -115,6 +125,7 @@ void applyRelayOutputs() {
     relayMask = mask;
     digitalWrite(STATUS_LED_PIN, mask != 0 ? HIGH : LOW);
     bleStateDirty = true;
+    updateTelemetryJson();
 }
 
 // Pure stack-based parser: zero heap allocations, zero blocking locks.
@@ -219,6 +230,7 @@ void setup() {
     Particle.variable("battery_v", batteryV);
     Particle.variable("battery_state", batteryState);
     Particle.variable("power_source", powerSource);
+    Particle.variable("telemetry", telemetryJson);
 
     BLE.on();
     BLE.addCharacteristic(commandChar);
@@ -268,8 +280,8 @@ void loop() {
             if (disconnectedSinceMs == 0) {
                 disconnectedSinceMs = now;
             }
-            if ((now - disconnectedSinceMs) >= 45000 &&
-                (lastModemResetMs == 0 || (now - lastModemResetMs) >= 90000)) {
+            if ((now - disconnectedSinceMs) >= 120000 &&
+                (lastModemResetMs == 0 || (now - lastModemResetMs) >= 180000)) {
                 Serial.println("VFL modem recovery: cycling Cellular.off() -> Cellular.on()");
                 lastModemResetMs = now;
                 disconnectedSinceMs = now;
@@ -312,6 +324,7 @@ void loop() {
         batteryV = fuel.getVCell();
         batteryState = formatBatteryState(System.batteryState());
         powerSource = formatPowerSource(System.powerSource());
+        updateTelemetryJson();
 
         if (!cellularEnabled && (batteryPct >= 10.0 || batteryV >= 3.72 || batteryPct < 0.0)) {
             cellularEnabled = true;
