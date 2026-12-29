@@ -1315,14 +1315,14 @@
         bothCard.innerHTML = `
           <div class="card-head">
             <div>
-              <div class="ch-label"><span class="lead-dot red"></span>Both Latching Pairs · D4+D6 Set / D5+D7 Unset</div>
-              <div class="card-title">Latch Both Pairs</div>
+              <div class="ch-label"><span class="lead-dot red"></span>Far-End Short · Both Pairs (D4+D6 Set / D5+D7 Unset)</div>
+              <div class="card-title">Short Line (Left + Right)</div>
             </div>
-            <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'LATCHED ON' : 'LATCHED OFF'}</span>
+            <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'SHORTED' : 'OPEN'}</span>
           </div>
           <div class="card-controls">
             <button type="button" class="${bothOn ? 'btn-active' : ''}" data-action="both-toggle" data-ch="both" data-next="${!bothOn}">
-              ${bothOn ? 'Latch Both OFF' : 'Latch Both ON'}
+              ${bothOn ? 'Short OFF (Unlatch Both)' : 'Short ON (Latch Both)'}
             </button>
             <div class="pulse-row">
               <span>${cfg.pulseTitle}</span>
