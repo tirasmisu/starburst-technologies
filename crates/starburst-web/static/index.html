@@ -343,6 +343,82 @@
     .gps-info { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; color: #cfe0f5; }
     .gps-info a { color: var(--accent); text-decoration: none; font-weight: 600; margin-left: 8px; }
     .gps-info a:hover { text-decoration: underline; }
+    .low-bat-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.65);
+      color: #fecaca;
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .queue-bar {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 0.82rem;
+    }
+    .queue-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .queue-items { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.76rem; color: #fde68a; }
+    .map-frame {
+      width: 100%;
+      height: 220px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-top: 10px;
+      background: #0f1622;
+    }
+    .pin-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .pin-chip {
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      border-radius: 7px;
+      background: #0f1622;
+      border: 1px solid var(--border);
+      color: #cfe0f5;
+    }
+    .ticket-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+    .ticket-input {
+      flex: 1;
+      min-width: 180px;
+      background: #0f1622;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 7px 10px;
+      font: inherit;
+      font-size: 0.82rem;
+    }
+    .history-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+    .history-item {
+      background: #0f1622;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .history-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .history-title { font-size: 0.82rem; font-weight: 700; color: #fff; }
+    .history-meta { font-size: 0.72rem; color: var(--muted); }
+    .history-pre {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.74rem;
+      color: #c6d4e6;
+      white-space: pre-wrap;
+    }
     .log-list {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.78rem;
@@ -372,6 +448,19 @@
         <span id="connBadge" class="badge"><span class="dot"></span>Status</span>
       </div>
     </header>
+
+    <div id="lowBatBanner" class="low-bat-banner"></div>
+
+    <div id="queuePanel" class="queue-bar">
+      <div class="queue-head">
+        <strong id="queueTitle">Offline Command Queue</strong>
+        <div class="toolbar-actions">
+          <button id="flushQueueBtn" type="button" class="btn-active" style="padding:5px 10px;font-size:0.76rem;">Send Queued</button>
+          <button id="clearQueueBtn" type="button" class="btn-danger" style="padding:5px 10px;font-size:0.76rem;">Clear Queue</button>
+        </div>
+      </div>
+      <div id="queueItems" class="queue-items"></div>
+    </div>
 
     <div id="deviceTabs" class="device-tabs"></div>
 
@@ -463,14 +552,35 @@
     </section>
 
     <section class="panel">
-      <h2>Field Tools · Box Location &amp; Ticket Export</h2>
+      <h2>Field Tools · Box Map View &amp; Ticket Export</h2>
       <div class="field-tools">
         <div id="gpsInfo" class="gps-info">No GPS pin saved for this box yet.</div>
         <div class="field-tools-actions">
           <button id="dropPinBtn" type="button" style="padding:7px 12px;font-size:0.8rem;">Drop Box GPS Pin</button>
           <button id="clearPinBtn" type="button" style="padding:7px 12px;font-size:0.8rem;display:none;">Clear Pin</button>
-          <button id="copyTicketBtn" type="button" class="btn-active" style="padding:7px 12px;font-size:0.8rem;">Copy Ticket Report</button>
         </div>
+      </div>
+      <div id="pinChips" class="pin-chips"></div>
+      <div id="mapWrap" style="display:none;">
+        <iframe id="mapFrame" class="map-frame" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Saved Box Location Map"></iframe>
+      </div>
+      <div class="ticket-row">
+        <input id="ticketRef" class="ticket-input" type="text" placeholder="Ticket # / Address (e.g. TT-4821 · 123 Main St Pedestal)" />
+        <button id="saveTicketBtn" type="button" class="btn-active" style="padding:7px 12px;font-size:0.8rem;">Save Ticket Locally</button>
+        <button id="copyTicketBtn" type="button" style="padding:7px 12px;font-size:0.8rem;">Copy Report</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <h2 style="margin:0;">On-Device Ticket History</h2>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:0.72rem;color:var(--muted);">Stored locally on this device only (not sent to server)</span>
+          <button id="clearHistoryBtn" type="button" class="btn-danger" style="padding:4px 9px;font-size:0.72rem;display:none;">Clear All</button>
+        </div>
+      </div>
+      <div id="historyList" class="history-list">
+        <div style="font-size:0.78rem;color:var(--muted);">No saved tickets yet. Click <strong>Save Ticket Locally</strong> to record a snapshot on this device.</div>
       </div>
     </section>
 
@@ -530,9 +640,22 @@
     const resOpenDist = document.getElementById('resOpenDist');
     const resOpenRate = document.getElementById('resOpenRate');
     const gpsInfo = document.getElementById('gpsInfo');
+    const pinChips = document.getElementById('pinChips');
+    const mapWrap = document.getElementById('mapWrap');
+    const mapFrame = document.getElementById('mapFrame');
     const dropPinBtn = document.getElementById('dropPinBtn');
     const clearPinBtn = document.getElementById('clearPinBtn');
+    const ticketRef = document.getElementById('ticketRef');
+    const saveTicketBtn = document.getElementById('saveTicketBtn');
     const copyTicketBtn = document.getElementById('copyTicketBtn');
+    const lowBatBanner = document.getElementById('lowBatBanner');
+    const queuePanel = document.getElementById('queuePanel');
+    const queueTitle = document.getElementById('queueTitle');
+    const queueItems = document.getElementById('queueItems');
+    const flushQueueBtn = document.getElementById('flushQueueBtn');
+    const clearQueueBtn = document.getElementById('clearQueueBtn');
+    const historyList = document.getElementById('historyList');
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
     const voltGrid = document.getElementById('voltGrid');
 
     const COPPER_COLORS = [
@@ -579,12 +702,147 @@
       const pin = activeDeviceId ? loadGps(activeDeviceId) : null;
       if (pin) {
         const url = `https://maps.google.com/?q=${pin.lat},${pin.lng}`;
-        gpsInfo.innerHTML = `📍 ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)} · ${pin.time} <a href="${url}" target="_blank" rel="noopener">Open in Maps</a>`;
+        gpsInfo.innerHTML = `📍 ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)} · ${pin.time} <a href="${url}" target="_blank" rel="noopener">Directions</a>`;
         clearPinBtn.style.display = '';
+        const d = 0.004;
+        const bbox = `${(pin.lng - d).toFixed(5)},${(pin.lat - d).toFixed(5)},${(pin.lng + d).toFixed(5)},${(pin.lat + d).toFixed(5)}`;
+        mapFrame.src = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${pin.lat.toFixed(5)},${pin.lng.toFixed(5)}`;
+        mapWrap.style.display = '';
       } else {
         gpsInfo.textContent = 'No GPS pin saved for this box yet.';
         clearPinBtn.style.display = 'none';
+        mapWrap.style.display = 'none';
+        mapFrame.src = '';
       }
+
+      pinChips.innerHTML = '';
+      for (const dev of devices) {
+        const dp = loadGps(dev.device_id);
+        if (!dp) continue;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'pin-chip';
+        chip.textContent = `📍 ${dev.name || dev.device_id.slice(0, 6)} (${dp.time})`;
+        chip.addEventListener('click', async () => {
+          if (busy || activeDeviceId === dev.device_id) return;
+          activeDeviceId = dev.device_id;
+          renderDeviceTabs();
+          await loadStatus();
+        });
+        pinChips.appendChild(chip);
+      }
+    }
+
+    const QUEUE_KEY = 'sb_offline_queue';
+    function loadQueue() {
+      try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch { return []; }
+    }
+    function saveQueue(q) { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); }
+    function enqueueCommand(entry) {
+      const q = loadQueue();
+      q.push(entry);
+      saveQueue(q);
+      renderQueue();
+      addLog(`Queued offline: ${entry.label}`);
+    }
+    function renderQueue() {
+      const q = loadQueue();
+      if (q.length === 0) {
+        queuePanel.style.display = 'none';
+        return;
+      }
+      queuePanel.style.display = 'flex';
+      queueTitle.textContent = `Offline Command Queue (${q.length} pending)`;
+      queueItems.textContent = q.map((item, i) => `${i + 1}. [${item.time}] ${item.label}`).join('  ·  ');
+    }
+    function isOfflineError(msg) {
+      const m = (msg || '').toLowerCase();
+      return m.includes('timed out') || m.includes('timeout') || m.includes('failed to fetch') || m.includes('network') || m.includes('offline');
+    }
+    async function flushQueue() {
+      const q = loadQueue();
+      if (q.length === 0 || busy) return;
+      setBusy(true, 'Flushing queue…');
+      const remaining = [];
+      for (const item of q) {
+        try {
+          const status = await apiCall(item.path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(item.body),
+          });
+          if (item.deviceId === activeDeviceId) renderStatus(status);
+          addLog(`Sent queued command: ${item.label}`);
+        } catch (err) {
+          remaining.push(item);
+          addLog(`Queued command still waiting (${item.label}): ${err.message}`, true);
+          break;
+        }
+      }
+      saveQueue(remaining);
+      renderQueue();
+      setBusy(false);
+    }
+
+    const HISTORY_KEY = 'sb_ticket_history';
+    function loadHistory() {
+      try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; }
+    }
+    function saveHistory(list) { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 50))); }
+    function buildTicketText() {
+      if (!lastStatus) return '';
+      const ref = ticketRef.value.trim();
+      const lines = [
+        `StarBurst Technologies — Field Report`,
+        ...(ref ? [`Ticket / Location: ${ref}`] : []),
+        `Time: ${new Date().toLocaleString()}`,
+        `Device: ${lastStatus.name || lastStatus.device_id} (${lastStatus.device_kind})`,
+        `ID: ${lastStatus.device_id}`,
+      ];
+      if (lastStatus.battery && lastStatus.battery.charge_pct != null && lastStatus.battery.charge_pct >= 0) {
+        lines.push(`Battery: ${Math.round(lastStatus.battery.charge_pct)}% (${(lastStatus.battery.voltage || 0).toFixed(2)}V, ${lastStatus.battery.state || 'unknown'})`);
+      }
+      if (lastStatus.signal && lastStatus.signal.strength_pct != null) {
+        lines.push(`LTE Signal: ${Math.round(lastStatus.signal.strength_pct)}% (quality ${Math.round(lastStatus.signal.quality_pct || 0)}%)`);
+      }
+      const palette = lastStatus.device_kind === 'copper_toner' ? COPPER_COLORS : FIBER_COLORS;
+      for (const r of lastStatus.relays) {
+        const tag = loadTag(lastStatus.device_id, r.channel);
+        const cname = palette.find(c => c.id === tag.color)?.name || '';
+        const tagStr = [cname, tag.note].filter(Boolean).join(' — ');
+        lines.push(`CH${r.channel} (${r.label}): ${r.is_on ? 'ON' : 'OFF'}${tagStr ? ' [' + tagStr + ']' : ''}`);
+      }
+      if (lastCalcSummary) lines.push(lastCalcSummary);
+      const pin = loadGps(lastStatus.device_id);
+      if (pin) lines.push(`Box GPS: https://maps.google.com/?q=${pin.lat},${pin.lng} (${pin.time})`);
+      return lines.join('\n');
+    }
+    function renderHistory() {
+      const list = loadHistory();
+      clearHistoryBtn.style.display = list.length > 0 ? '' : 'none';
+      if (list.length === 0) {
+        historyList.innerHTML = `<div style="font-size:0.78rem;color:var(--muted);">No saved tickets yet. Click <strong>Save Ticket Locally</strong> to record a snapshot on this device.</div>`;
+        return;
+      }
+      historyList.innerHTML = '';
+      list.forEach((entry, idx) => {
+        const item = document.createElement('div');
+        item.className = 'history-item';
+        item.innerHTML = `
+          <div class="history-head">
+            <div>
+              <div class="history-title">${entry.ref || entry.device}</div>
+              <div class="history-meta">${entry.time} · ${entry.device}</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" data-hact="copy" data-idx="${idx}" style="padding:3px 8px;font-size:0.72rem;border-radius:6px;">Copy</button>
+              <button type="button" class="btn-danger" data-hact="del" data-idx="${idx}" style="padding:3px 8px;font-size:0.72rem;border-radius:6px;">Delete</button>
+            </div>
+          </div>
+          <pre class="history-pre">${entry.text.replace(/</g, '&lt;')}</pre>
+        `;
+        historyList.appendChild(item);
+      });
     }
     const copperI2c = document.getElementById('copperI2c');
     const pinTestWrap = document.getElementById('pinTestWrap');
@@ -722,11 +980,19 @@
         const pct = b.charge_pct != null && b.charge_pct >= 0 ? `${Math.round(b.charge_pct)}%` : 'No Battery';
         const volts = b.voltage != null ? `${b.voltage.toFixed(2)}V` : '';
         const st = b.state || '';
-        batBadge.className = 'badge ' + (st === 'charging' || st === 'charged' ? 'live' : '');
+        const isLow = b.charge_pct != null && b.charge_pct >= 0 && b.charge_pct < 20;
+        batBadge.className = 'badge ' + (isLow ? 'mock' : (st === 'charging' || st === 'charged' ? 'live' : ''));
         batBadge.textContent = `Battery: ${pct}${volts ? ' · ' + volts : ''}${st ? ' · ' + st : ''}`;
+        if (isLow) {
+          lowBatBanner.style.display = 'flex';
+          lowBatBanner.textContent = `⚠️ Low Battery Alert: ${status.name || status.device_id} is at ${Math.round(b.charge_pct)}% (${volts || '—'}, ${st || 'discharging'}). Charge soon to prevent LTE drops.`;
+        } else {
+          lowBatBanner.style.display = 'none';
+        }
       } else {
         batBadge.className = 'badge';
         batBadge.textContent = 'Battery: —';
+        lowBatBanner.style.display = 'none';
       }
 
       const hasCopper = kind === 'copper_toner' || !!status.copper;
@@ -901,23 +1167,26 @@
       }
       if (busy) return;
       setBusy(true);
+      let pendingReq = null;
       try {
         if (btn.dataset.action === 'toggle') {
           const on = btn.dataset.next === 'true';
           delete pulseEnds[ch];
-          const status = await apiCall(devUrl(`/relays/${ch}/set`), {
+          pendingReq = { path: devUrl(`/relays/${ch}/set`), body: { on }, label: `CH${ch} ${on ? 'ON' : 'OFF'}` };
+          const status = await apiCall(pendingReq.path, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ on }),
+            body: JSON.stringify(pendingReq.body),
           });
           renderStatus(status);
           addLog(`CH${ch} set to ${on ? 'ON' : 'OFF'}`);
         } else if (btn.dataset.action === 'pulse') {
           const duration_ms = Number(btn.dataset.ms);
-          const status = await apiCall(devUrl(`/relays/${ch}/pulse`), {
+          pendingReq = { path: devUrl(`/relays/${ch}/pulse`), body: { duration_ms }, label: `CH${ch} pulse ${duration_ms}ms` };
+          const status = await apiCall(pendingReq.path, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ duration_ms }),
+            body: JSON.stringify(pendingReq.body),
           });
           if (duration_ms >= 1000) pulseEnds[ch] = Date.now() + duration_ms;
           else {
@@ -930,19 +1199,21 @@
           const on = btn.dataset.next === 'true';
           delete pulseEnds[1];
           delete pulseEnds[2];
-          const status = await apiCall(devUrl('/relays/both/set'), {
+          pendingReq = { path: devUrl('/relays/both/set'), body: { on }, label: `Short ${on ? 'ON' : 'OFF'}` };
+          const status = await apiCall(pendingReq.path, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ on }),
+            body: JSON.stringify(pendingReq.body),
           });
           renderStatus(status);
           addLog(`Both leads (Red + Black) set to ${on ? 'ON' : 'OFF'}`);
         } else if (btn.dataset.action === 'both-pulse') {
           const duration_ms = Number(btn.dataset.ms);
-          const status = await apiCall(devUrl('/relays/both/pulse'), {
+          pendingReq = { path: devUrl('/relays/both/pulse'), body: { duration_ms }, label: `Short pulse ${duration_ms}ms` };
+          const status = await apiCall(pendingReq.path, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ duration_ms }),
+            body: JSON.stringify(pendingReq.body),
           });
           if (duration_ms >= 1000) {
             pulseEnds[1] = Date.now() + duration_ms;
@@ -957,7 +1228,11 @@
         }
       } catch (err) {
         delete pulseEnds[ch];
-        addLog(`CH${ch} error: ${err.message}`, true);
+        if (pendingReq && isOfflineError(err.message)) {
+          enqueueCommand({ deviceId: activeDeviceId, ...pendingReq, time: new Date().toLocaleTimeString() });
+        } else {
+          addLog(`CH${ch} error: ${err.message}`, true);
+        }
       } finally {
         setBusy(false);
       }
@@ -1123,37 +1398,67 @@
     });
 
     copyTicketBtn.addEventListener('click', async () => {
-      if (!lastStatus) return;
-      const lines = [
-        `StarBurst Technologies — Field Report`,
-        `Time: ${new Date().toLocaleString()}`,
-        `Device: ${lastStatus.name || lastStatus.device_id} (${lastStatus.device_kind})`,
-        `ID: ${lastStatus.device_id}`,
-      ];
-      if (lastStatus.battery && lastStatus.battery.charge_pct != null && lastStatus.battery.charge_pct >= 0) {
-        lines.push(`Battery: ${Math.round(lastStatus.battery.charge_pct)}% (${(lastStatus.battery.voltage || 0).toFixed(2)}V, ${lastStatus.battery.state || 'unknown'})`);
-      }
-      if (lastStatus.signal && lastStatus.signal.strength_pct != null) {
-        lines.push(`LTE Signal: ${Math.round(lastStatus.signal.strength_pct)}% (quality ${Math.round(lastStatus.signal.quality_pct || 0)}%)`);
-      }
-      const palette = lastStatus.device_kind === 'copper_toner' ? COPPER_COLORS : FIBER_COLORS;
-      for (const r of lastStatus.relays) {
-        const tag = loadTag(lastStatus.device_id, r.channel);
-        const cname = palette.find(c => c.id === tag.color)?.name || '';
-        const tagStr = [cname, tag.note].filter(Boolean).join(' — ');
-        lines.push(`CH${r.channel} (${r.label}): ${r.is_on ? 'ON' : 'OFF'}${tagStr ? ' [' + tagStr + ']' : ''}`);
-      }
-      if (lastCalcSummary) lines.push(lastCalcSummary);
-      const pin = loadGps(lastStatus.device_id);
-      if (pin) lines.push(`Box GPS: https://maps.google.com/?q=${pin.lat},${pin.lng} (${pin.time})`);
+      const text = buildTicketText();
+      if (!text) return;
       try {
-        await navigator.clipboard.writeText(lines.join('\n'));
+        await navigator.clipboard.writeText(text);
         addLog('Copied repair ticket report to clipboard');
       } catch {
         addLog('Clipboard copy blocked — allow clipboard permissions', true);
       }
     });
 
+    saveTicketBtn.addEventListener('click', () => {
+      if (!lastStatus) return;
+      const text = buildTicketText();
+      const list = loadHistory();
+      list.unshift({
+        ref: ticketRef.value.trim(),
+        device: lastStatus.name || lastStatus.device_id,
+        time: new Date().toLocaleString(),
+        text,
+      });
+      saveHistory(list);
+      renderHistory();
+      addLog('Saved ticket snapshot locally on this device');
+    });
+
+    historyList.addEventListener('click', async (ev) => {
+      const btn = ev.target.closest('button[data-hact]');
+      if (!btn) return;
+      const idx = Number(btn.dataset.idx);
+      const list = loadHistory();
+      if (!list[idx]) return;
+      if (btn.dataset.hact === 'copy') {
+        try {
+          await navigator.clipboard.writeText(list[idx].text);
+          addLog('Copied saved ticket report to clipboard');
+        } catch {
+          addLog('Clipboard copy blocked', true);
+        }
+      } else if (btn.dataset.hact === 'del') {
+        list.splice(idx, 1);
+        saveHistory(list);
+        renderHistory();
+        addLog('Deleted local ticket entry');
+      }
+    });
+
+    clearHistoryBtn.addEventListener('click', () => {
+      localStorage.removeItem(HISTORY_KEY);
+      renderHistory();
+      addLog('Cleared on-device ticket history');
+    });
+
+    flushQueueBtn.addEventListener('click', flushQueue);
+    clearQueueBtn.addEventListener('click', () => {
+      saveQueue([]);
+      renderQueue();
+      addLog('Cleared offline command queue');
+    });
+
+    renderQueue();
+    renderHistory();
     loadDevices().then(loadStatus).then(() => addLog('Dashboard ready'));
   </script>
 </body>
