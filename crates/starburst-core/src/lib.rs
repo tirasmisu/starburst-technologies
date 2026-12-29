@@ -153,4 +153,21 @@ mod tests {
             RelayChannel::Relay1.label_for(DeviceKind::CopperToner)
         );
     }
+
+    #[tokio::test]
+    async fn copper_mock_has_single_channel() {
+        let fiber = RelayController::new_mock(DEFAULT_BORON_DEVICE_ID)
+            .status()
+            .await
+            .unwrap();
+        assert_eq!(fiber.relays.len(), 3);
+
+        let copper_ctrl = RelayController::new_mock(DEFAULT_COPPER_DEVICE_ID);
+        let copper = copper_ctrl.status().await.unwrap();
+        assert_eq!(copper.relays.len(), 1);
+        assert!(matches!(
+            copper_ctrl.set_relay(RelayChannel::Relay2, true).await,
+            Err(CoreError::InvalidChannel(2))
+        ));
+    }
 }

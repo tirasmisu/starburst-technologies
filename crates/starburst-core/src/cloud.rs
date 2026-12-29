@@ -444,7 +444,7 @@ impl RelayController {
                     device_kind,
                     transport: TransportMode::CloudLte,
                     connected: info.connected,
-                    relays: relays.clone(),
+                    relays: visible_relays(&relays, device_kind),
                     battery,
                     copper,
                     functions: info.functions,
@@ -463,7 +463,7 @@ impl RelayController {
                     device_kind,
                     transport: TransportMode::Mock,
                     connected: true,
-                    relays: relays.clone(),
+                    relays: visible_relays(&relays, device_kind),
                     battery,
                     copper,
                     functions: vec!["relay".to_string()],
@@ -484,6 +484,10 @@ impl RelayController {
         channel: RelayChannel,
         on: bool,
     ) -> Result<SystemStatus, CoreError> {
+        let kind = *self.device_kind.read().await;
+        if channel.as_u8() as usize > kind.channel_count() {
+            return Err(CoreError::InvalidChannel(channel.as_u8()));
+        }
         let action = if on {
             RelayAction::On
         } else {
@@ -522,6 +526,10 @@ impl RelayController {
         channel: RelayChannel,
         duration_ms: u32,
     ) -> Result<SystemStatus, CoreError> {
+        let kind = *self.device_kind.read().await;
+        if channel.as_u8() as usize > kind.channel_count() {
+            return Err(CoreError::InvalidChannel(channel.as_u8()));
+        }
         let cmd = encode_relay_command(channel, RelayAction::Pulse { duration_ms })?;
 
         let returned_mask = match &self.backend {
@@ -598,7 +606,7 @@ impl RelayController {
                 device_kind,
                 transport: TransportMode::CloudLte,
                 connected: true,
-                relays,
+                relays: visible_relays(&relays, device_kind),
                 battery,
                 copper,
                 functions: vec![client.function_name().to_string()],
@@ -610,7 +618,7 @@ impl RelayController {
                 device_kind,
                 transport: TransportMode::Mock,
                 connected: true,
-                relays,
+                relays: visible_relays(&relays, device_kind),
                 battery,
                 copper,
                 functions: vec!["relay".to_string()],
@@ -618,6 +626,10 @@ impl RelayController {
             }),
         }
     }
+}
+
+fn visible_relays(relays: &[RelayState; 3], kind: DeviceKind) -> Vec<RelayState> {
+    relays[..kind.channel_count()].to_vec()
 }
 
 fn default_relay_states(kind: DeviceKind) -> [RelayState; 3] {

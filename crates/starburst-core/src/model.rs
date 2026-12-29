@@ -44,6 +44,13 @@ impl DeviceKind {
         }
         DeviceKind::FiberVfl
     }
+
+    pub fn channel_count(self) -> usize {
+        match self {
+            DeviceKind::FiberVfl => 3,
+            DeviceKind::CopperToner => 1,
+        }
+    }
 }
 
 /// One of the three patented relay channels connected to the Boron LTE.
@@ -79,7 +86,7 @@ impl RelayChannel {
             (DeviceKind::FiberVfl, RelayChannel::Relay1) => "L1 — Fiber VFL Left (D0)",
             (DeviceKind::FiberVfl, RelayChannel::Relay2) => "L2 — Fiber VFL Middle (D1)",
             (DeviceKind::FiberVfl, RelayChannel::Relay3) => "L3 — Fiber VFL Right (D2)",
-            (DeviceKind::CopperToner, RelayChannel::Relay1) => "Pair 1 — Copper Toner (CH1)",
+            (DeviceKind::CopperToner, RelayChannel::Relay1) => "Copper Line — Robotoner",
             (DeviceKind::CopperToner, RelayChannel::Relay2) => "Pair 2 — Copper Toner (CH2)",
             (DeviceKind::CopperToner, RelayChannel::Relay3) => "Pair 3 — Copper Toner (CH3)",
         }
@@ -175,7 +182,7 @@ pub struct SystemStatus {
     pub device_kind: DeviceKind,
     pub transport: TransportMode,
     pub connected: bool,
-    pub relays: [RelayState; 3],
+    pub relays: Vec<RelayState>,
     pub battery: Option<BatteryInfo>,
     pub copper: Option<CopperTelemetry>,
     pub functions: Vec<String>,
