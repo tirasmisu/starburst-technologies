@@ -199,6 +199,17 @@ fn print_status(status: &SystemStatus) {
         let src = b.power_source.as_deref().unwrap_or("unknown");
         println!("Battery   : {pct} ({volts}, {state}, {src})");
     }
+    if let Some(s) = &status.signal {
+        let st = s
+            .strength_pct
+            .map(|p| format!("{p:.0}%"))
+            .unwrap_or_else(|| "—".to_string());
+        let ql = s
+            .quality_pct
+            .map(|q| format!("quality {q:.0}%"))
+            .unwrap_or_else(|| "quality —".to_string());
+        println!("Signal    : {st} ({ql})");
+    }
     if let Some(c) = &status.copper {
         if let Some(i2c) = &c.i2c_devices {
             println!("I2C Bus   : {i2c}");

@@ -6,13 +6,14 @@ pub mod protocol;
 
 pub use cloud::{ParticleCloudClient, ParticleCloudConfig, RelayController};
 pub use copper::{
-    calculate_copper_line, voltage_divider_ohms, CopperCalculationRequest, CopperCalculationResult,
-    WireGauge, COPPER_TEMP_COEFF_PER_C,
+    calculate_copper_line, calculate_open_break, voltage_divider_ohms, CopperCalculationRequest,
+    CopperCalculationResult, OpenBreakRequest, OpenBreakResult, WireGauge, CAT6_NF_PER_1000FT,
+    COPPER_TEMP_COEFF_PER_C, DEFAULT_TWISTED_PAIR_NF_PER_1000FT,
 };
 pub use error::CoreError;
 pub use model::{
     BatteryInfo, CopperTelemetry, DeviceInfo, DeviceKind, RelayAction, RelayChannel, RelayState,
-    SystemStatus, TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_COPPER_DEVICE_ID,
+    SignalInfo, SystemStatus, TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_COPPER_DEVICE_ID,
     DEFAULT_PRODUCT_ID, MAX_PULSE_MS, MIN_PULSE_MS,
 };
 pub use protocol::{
@@ -237,5 +238,22 @@ mod tests {
         assert!((ohms - 100.0).abs() < 0.01);
         assert!(voltage_divider_ohms(3.3, 0.0, 100.0).is_none());
         assert!(voltage_divider_ohms(3.3, 3.3, 100.0).is_none());
+    }
+
+    #[test]
+    fn copper_open_break_capacitance() {
+        let res = calculate_open_break(&OpenBreakRequest {
+            capacitance_nf: 15.7,
+            nf_per_1000ft: None,
+        })
+        .unwrap();
+        assert!((res.distance_ft - 1000.0).abs() < 0.1);
+        assert!((res.distance_m - 304.8).abs() < 0.1);
+
+        let err = calculate_open_break(&OpenBreakRequest {
+            capacitance_nf: 0.0,
+            nf_per_1000ft: None,
+        });
+        assert!(err.is_err());
     }
 }

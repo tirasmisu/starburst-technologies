@@ -141,3 +141,50 @@ pub fn voltage_divider_ohms(v_supply: f64, v_measured: f64, r_ref_ohms: f64) -> 
     }
     Some(r_ref_ohms * (v_measured / (v_supply - v_measured)))
 }
+
+/// Typical mutual capacitance of standard telecom twisted-pair copper cable (nF per 1,000 ft).
+pub const DEFAULT_TWISTED_PAIR_NF_PER_1000FT: f64 = 15.7;
+
+/// Typical mutual capacitance of Cat 6 UTP Ethernet cable (nF per 1,000 ft).
+pub const CAT6_NF_PER_1000FT: f64 = 15.0;
+
+/// Inputs for estimating distance to an open wire break using capacitance (nF).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OpenBreakRequest {
+    pub capacitance_nf: f64,
+    pub nf_per_1000ft: Option<f64>,
+}
+
+/// Calculated distance to an open wire break from capacitance.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OpenBreakResult {
+    pub capacitance_nf: f64,
+    pub nf_per_1000ft: f64,
+    pub distance_ft: f64,
+    pub distance_m: f64,
+}
+
+/// Estimate one-way distance to an open wire break from measured mutual capacitance (nF).
+pub fn calculate_open_break(req: &OpenBreakRequest) -> Result<OpenBreakResult, CoreError> {
+    if !req.capacitance_nf.is_finite() || req.capacitance_nf <= 0.0 {
+        return Err(CoreError::Protocol(
+            "capacitance_nf must be a positive number".to_string(),
+        ));
+    }
+    let nf_per_1000ft = req
+        .nf_per_1000ft
+        .unwrap_or(DEFAULT_TWISTED_PAIR_NF_PER_1000FT);
+    if !nf_per_1000ft.is_finite() || nf_per_1000ft <= 0.0 {
+        return Err(CoreError::Protocol(
+            "nf_per_1000ft must be a positive number".to_string(),
+        ));
+    }
+    let distance_ft = (req.capacitance_nf / nf_per_1000ft) * 1000.0;
+    let distance_m = distance_ft * FEET_TO_METERS;
+    Ok(OpenBreakResult {
+        capacitance_nf: req.capacitance_nf,
+        nf_per_1000ft,
+        distance_ft,
+        distance_m,
+    })
+}

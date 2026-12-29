@@ -61,20 +61,23 @@ double batteryV = 0.0;
 String batteryState = "unknown";
 String powerSource = "unknown";
 
+double cellStrength = -1.0;
+double cellQuality = -1.0;
 String i2cDevices = "none";
 String analogV = "";
 String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.3.0-starburst-robotoner";
+String fwVersion = "0.4.0-starburst-robotoner";
 
 void updateTelemetryJson() {
-    char buf[220];
+    char buf[256];
     snprintf(buf, sizeof(buf),
-        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\",\"i2c\":\"%s\",\"av\":\"%s\"}",
+        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\",\"rs\":%.0f,\"rq\":%.0f,\"i2c\":\"%s\",\"av\":\"%s\"}",
         relayMask, uptimeSec, resetReason.c_str(),
         batteryPct, batteryV, batteryState.c_str(), powerSource.c_str(),
+        cellStrength, cellQuality,
         i2cDevices.c_str(), analogV.c_str());
     telemetryJson = String(buf);
 }
@@ -504,6 +507,14 @@ void loop() {
         batteryState = formatBatteryState(System.batteryState());
         powerSource = formatPowerSource(System.powerSource());
         sampleAnalogVoltages();
+        if (Cellular.ready()) {
+            CellularSignal sig = Cellular.RSSI();
+            cellStrength = sig.getStrength();
+            cellQuality = sig.getQuality();
+        } else {
+            cellStrength = -1.0;
+            cellQuality = -1.0;
+        }
         updateTelemetryJson();
 
         if (!cellularEnabled && (batteryPct >= 10.0 || batteryV >= 3.72)) {

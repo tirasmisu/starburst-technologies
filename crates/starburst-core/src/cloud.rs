@@ -8,7 +8,7 @@ use tokio::sync::RwLock;
 use crate::error::CoreError;
 use crate::model::{
     BatteryInfo, CopperTelemetry, DeviceInfo, DeviceKind, RelayAction, RelayChannel, RelayState,
-    SystemStatus, TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID,
+    SignalInfo, SystemStatus, TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID,
 };
 use crate::protocol::{
     encode_all_off, encode_both_command, encode_relay_command, parse_relay_bitmask,
@@ -96,6 +96,8 @@ struct TelemetryPacket {
     bv: Option<f64>,
     bs: Option<String>,
     ps: Option<String>,
+    rs: Option<f64>,
+    rq: Option<f64>,
     i2c: Option<String>,
     av: Option<String>,
 }
@@ -289,6 +291,7 @@ pub struct RelayController {
     device_kind: RwLock<DeviceKind>,
     last_name: RwLock<Option<String>>,
     last_battery: RwLock<Option<BatteryInfo>>,
+    last_signal: RwLock<Option<SignalInfo>>,
     last_copper: RwLock<Option<CopperTelemetry>>,
 }
 
@@ -301,6 +304,7 @@ impl RelayController {
             device_kind: RwLock::new(kind),
             last_name: RwLock::new(None),
             last_battery: RwLock::new(None),
+            last_signal: RwLock::new(None),
             last_copper: RwLock::new(None),
         }
     }
@@ -338,6 +342,10 @@ impl RelayController {
                 state: Some("charging".to_string()),
                 power_source: Some("usb_host".to_string()),
             })),
+            last_signal: RwLock::new(Some(SignalInfo {
+                strength_pct: Some(78.0),
+                quality_pct: Some(84.0),
+            })),
             last_copper: RwLock::new(copper),
         }
     }
@@ -357,6 +365,7 @@ impl RelayController {
 
                 let has_var = |name: &str| info.variables.iter().any(|v| v == name);
                 let mut battery = None;
+                let mut signal = None;
                 let mut copper = None;
 
                 // Fast path: 1 single CoAP round-trip for firmwares exposing compact JSON `telemetry`.
@@ -384,6 +393,16 @@ impl RelayController {
                                 };
                                 *self.last_battery.write().await = Some(b.clone());
                                 battery = Some(b);
+                            }
+                            let rs = pkt.rs.filter(|&v| v >= 0.0);
+                            let rq = pkt.rq.filter(|&v| v >= 0.0);
+                            if rs.is_some() || rq.is_some() {
+                                let s = SignalInfo {
+                                    strength_pct: rs,
+                                    quality_pct: rq,
+                                };
+                                *self.last_signal.write().await = Some(s.clone());
+                                signal = Some(s);
                             }
                             if pkt.i2c.is_some() || pkt.av.is_some() {
                                 let c = CopperTelemetry {
@@ -497,6 +516,7 @@ impl RelayController {
                     connected: info.connected,
                     relays: visible_relays(&relays, device_kind),
                     battery,
+                    signal,
                     copper,
                     functions: info.functions,
                     variables: info.variables,
@@ -507,6 +527,7 @@ impl RelayController {
                 let device_kind = *self.device_kind.read().await;
                 let name = self.last_name.read().await.clone();
                 let battery = self.last_battery.read().await.clone();
+                let signal = self.last_signal.read().await.clone();
                 let copper = self.last_copper.read().await.clone();
                 Ok(SystemStatus {
                     device_id: device_id.clone(),
@@ -516,6 +537,7 @@ impl RelayController {
                     connected: true,
                     relays: visible_relays(&relays, device_kind),
                     battery,
+                    signal,
                     copper,
                     functions: vec!["relay".to_string()],
                     variables: vec![
@@ -714,6 +736,7 @@ impl RelayController {
         let device_kind = *self.device_kind.read().await;
         let name = self.last_name.read().await.clone();
         let battery = self.last_battery.read().await.clone();
+        let signal = self.last_signal.read().await.clone();
         let copper = self.last_copper.read().await.clone();
         match &self.backend {
             Backend::Cloud(client) => Ok(SystemStatus {
@@ -724,6 +747,7 @@ impl RelayController {
                 connected: true,
                 relays: visible_relays(&relays, device_kind),
                 battery,
+                signal,
                 copper,
                 functions: vec![client.function_name().to_string()],
                 variables: Vec::new(),
@@ -736,6 +760,7 @@ impl RelayController {
                 connected: true,
                 relays: visible_relays(&relays, device_kind),
                 battery,
+                signal,
                 copper,
                 functions: vec!["relay".to_string()],
                 variables: vec!["relay_mask".to_string()],

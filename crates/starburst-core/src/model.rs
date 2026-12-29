@@ -174,6 +174,13 @@ pub struct CopperTelemetry {
     pub analog_v: Option<String>,
 }
 
+/// Cellular LTE signal strength & quality reported by `Cellular.RSSI()`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SignalInfo {
+    pub strength_pct: Option<f64>,
+    pub quality_pct: Option<f64>,
+}
+
 /// Full system status returned to CLI, Web, and future iOS clients.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SystemStatus {
@@ -184,6 +191,7 @@ pub struct SystemStatus {
     pub connected: bool,
     pub relays: Vec<RelayState>,
     pub battery: Option<BatteryInfo>,
+    pub signal: Option<SignalInfo>,
     pub copper: Option<CopperTelemetry>,
     pub functions: Vec<String>,
     pub variables: Vec<String>,

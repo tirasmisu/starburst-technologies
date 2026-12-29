@@ -59,20 +59,23 @@ double batteryV = 0.0;
 String batteryState = "unknown";
 String powerSource = "unknown";
 
+double cellStrength = -1.0;
+double cellQuality = -1.0;
 String telemetryJson = "{}";
 bool cellularEnabled = false;
 int relayMask = 0;
 int uptimeSec = 0;
 unsigned long d0Glitches = 0;
 String resetReason = "unknown";
-String fwVersion = "0.9.0-starburst-vfl";
+String fwVersion = "0.10.0-starburst-vfl";
 
 void updateTelemetryJson() {
-    char buf[160];
+    char buf[200];
     snprintf(buf, sizeof(buf),
-        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\"}",
+        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\",\"rs\":%.0f,\"rq\":%.0f}",
         relayMask, uptimeSec, resetReason.c_str(),
-        batteryPct, batteryV, batteryState.c_str(), powerSource.c_str());
+        batteryPct, batteryV, batteryState.c_str(), powerSource.c_str(),
+        cellStrength, cellQuality);
     telemetryJson = String(buf);
 }
 
@@ -324,6 +327,14 @@ void loop() {
         batteryV = fuel.getVCell();
         batteryState = formatBatteryState(System.batteryState());
         powerSource = formatPowerSource(System.powerSource());
+        if (Cellular.ready()) {
+            CellularSignal sig = Cellular.RSSI();
+            cellStrength = sig.getStrength();
+            cellQuality = sig.getQuality();
+        } else {
+            cellStrength = -1.0;
+            cellQuality = -1.0;
+        }
         updateTelemetryJson();
 
         if (!cellularEnabled && (batteryPct >= 10.0 || batteryV >= 3.72 || batteryPct < 0.0)) {
