@@ -167,7 +167,13 @@
       padding: 16px;
       display: flex;
       flex-direction: column;
+      justify-content: space-between;
       gap: 14px;
+    }
+    .card-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
     .card.active {
       border-color: var(--active-border);
@@ -233,8 +239,11 @@
       padding: 8px 10px;
       margin-bottom: 12px;
     }
-    .pin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; }
-    .pin-grid button { padding: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; border-radius: 8px; }
+    .pin-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .pin-grid button { padding: 8px 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; border-radius: 8px; }
+    @media (max-width: 520px) {
+      .pin-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
 
     .log-list {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -485,12 +494,14 @@
             </div>
             <span class="state-pill ${relay.is_on ? 'on' : ''}">${relay.is_on ? 'ON' : 'OFF'}${pulseText}</span>
           </div>
-          <button type="button" class="${relay.is_on ? 'btn-active' : ''}" data-action="toggle" data-ch="${relay.channel}" data-next="${!relay.is_on}">
-            ${relay.is_on ? btnOff : btnOn}
-          </button>
-          <div class="pulse-row">
-            <span>${cfg.pulseTitle}</span>
-            ${pulseButtons}
+          <div class="card-controls">
+            <button type="button" class="${relay.is_on ? 'btn-active' : ''}" data-action="toggle" data-ch="${relay.channel}" data-next="${!relay.is_on}">
+              ${relay.is_on ? btnOff : btnOn}
+            </button>
+            <div class="pulse-row">
+              <span>${cfg.pulseTitle}</span>
+              ${pulseButtons}
+            </div>
           </div>
         `;
         relayGrid.appendChild(card);
@@ -511,12 +522,14 @@
             </div>
             <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'BOTH ON' : 'OFF'}</span>
           </div>
-          <button type="button" class="${bothOn ? 'btn-active' : ''}" data-action="both-toggle" data-ch="both" data-next="${!bothOn}">
-            ${bothOn ? 'Both OFF' : 'Both ON'}
-          </button>
-          <div class="pulse-row">
-            <span>${cfg.pulseTitle}</span>
-            ${pulseButtons}
+          <div class="card-controls">
+            <button type="button" class="${bothOn ? 'btn-active' : ''}" data-action="both-toggle" data-ch="both" data-next="${!bothOn}">
+              ${bothOn ? 'Both OFF' : 'Both ON'}
+            </button>
+            <div class="pulse-row">
+              <span>${cfg.pulseTitle}</span>
+              ${pulseButtons}
+            </div>
           </div>
         `;
         relayGrid.appendChild(bothCard);

@@ -86,8 +86,8 @@ impl RelayChannel {
             (DeviceKind::FiberVfl, RelayChannel::Relay1) => "L1 — Fiber VFL Left (D0)",
             (DeviceKind::FiberVfl, RelayChannel::Relay2) => "L2 — Fiber VFL Middle (D1)",
             (DeviceKind::FiberVfl, RelayChannel::Relay3) => "L3 — Fiber VFL Right (D2)",
-            (DeviceKind::CopperToner, RelayChannel::Relay1) => "Red Lead — Copper Line (CH1)",
-            (DeviceKind::CopperToner, RelayChannel::Relay2) => "Black Lead — Ground / Return (CH2)",
+            (DeviceKind::CopperToner, RelayChannel::Relay1) => "Red Lead (Copper)",
+            (DeviceKind::CopperToner, RelayChannel::Relay2) => "Black Lead (Ground)",
             (DeviceKind::CopperToner, RelayChannel::Relay3) => "Pair 3 — Copper Toner (CH3)",
         }
     }
