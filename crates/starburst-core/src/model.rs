@@ -2,8 +2,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
 
-/// Hardware Device ID for the plugged-in Particle Boron LTE board.
+/// Hardware Device ID for the Fiber `Wireless_Multi-VFL` Boron LTE board.
 pub const DEFAULT_BORON_DEVICE_ID: &str = "e00fce68b95a20483e95b3c8";
+
+/// Hardware Device ID for the Copper `Robotoner` Boron LTE board.
+pub const DEFAULT_COPPER_DEVICE_ID: &str = "e00fce68bd5290907b5f1e39";
 
 /// Particle Product ID for `Starburst Multi-VFL`.
 pub const DEFAULT_PRODUCT_ID: u32 = 18492;
@@ -121,14 +124,23 @@ pub struct BatteryInfo {
     pub power_source: Option<String>,
 }
 
+/// Sensor & bus telemetry reported by the Copper `Robotoner` unit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopperTelemetry {
+    pub i2c_devices: Option<String>,
+    pub analog_v: Option<String>,
+}
+
 /// Full system status returned to CLI, Web, and future iOS clients.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SystemStatus {
     pub device_id: String,
+    pub name: Option<String>,
     pub transport: TransportMode,
     pub connected: bool,
     pub relays: [RelayState; 3],
     pub battery: Option<BatteryInfo>,
+    pub copper: Option<CopperTelemetry>,
     pub functions: Vec<String>,
     pub variables: Vec<String>,
 }

@@ -6,8 +6,9 @@ pub mod protocol;
 pub use cloud::{ParticleCloudClient, ParticleCloudConfig, RelayController};
 pub use error::CoreError;
 pub use model::{
-    BatteryInfo, DeviceInfo, RelayAction, RelayChannel, RelayState, SystemStatus, TransportMode,
-    DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID, MAX_PULSE_MS, MIN_PULSE_MS,
+    BatteryInfo, CopperTelemetry, DeviceInfo, RelayAction, RelayChannel, RelayState, SystemStatus,
+    TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_COPPER_DEVICE_ID, DEFAULT_PRODUCT_ID,
+    MAX_PULSE_MS, MIN_PULSE_MS,
 };
 pub use protocol::{
     encode_all_off, encode_relay_command, parse_relay_bitmask, BLE_COMMAND_CHAR_UUID,

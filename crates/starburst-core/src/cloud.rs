@@ -7,8 +7,8 @@ use tokio::sync::RwLock;
 
 use crate::error::CoreError;
 use crate::model::{
-    BatteryInfo, DeviceInfo, RelayAction, RelayChannel, RelayState, SystemStatus, TransportMode,
-    DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID,
+    BatteryInfo, CopperTelemetry, DeviceInfo, RelayAction, RelayChannel, RelayState, SystemStatus,
+    TransportMode, DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID,
 };
 use crate::protocol::{encode_all_off, encode_relay_command, parse_relay_bitmask};
 
@@ -69,6 +69,12 @@ struct ParticleDeviceResponse {
     functions: Vec<String>,
     #[serde(default)]
     variables: serde_json::Map<String, Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ParticleProductDevicesResponse {
+    #[serde(default)]
+    devices: Vec<ParticleDeviceResponse>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -150,6 +156,50 @@ impl ParticleCloudClient {
         })
     }
 
+    pub async fn list_product_devices(&self) -> Result<Vec<DeviceInfo>, CoreError> {
+        let url = match self.config.product_id {
+            Some(pid) => format!("{}/v1/products/{pid}/devices", self.config.base_url),
+            None => format!("{}/v1/devices", self.config.base_url),
+        };
+        let resp = self
+            .http
+            .get(&url)
+            .bearer_auth(&self.config.access_token)
+            .send()
+            .await
+            .map_err(|e| CoreError::Http(e.to_string()))?;
+
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(Self::parse_error(status.as_u16(), resp).await);
+        }
+
+        let items: Vec<ParticleDeviceResponse> = if self.config.product_id.is_some() {
+            let body: ParticleProductDevicesResponse = resp
+                .json()
+                .await
+                .map_err(|e| CoreError::Protocol(format!("invalid product devices JSON: {e}")))?;
+            body.devices
+        } else {
+            resp.json()
+                .await
+                .map_err(|e| CoreError::Protocol(format!("invalid devices JSON: {e}")))?
+        };
+
+        Ok(items
+            .into_iter()
+            .map(|body| DeviceInfo {
+                device_id: body.id,
+                name: body.name,
+                connected: body.connected,
+                cellular: body.cellular,
+                last_heard: body.last_heard,
+                functions: body.functions,
+                variables: body.variables.into_iter().map(|(k, _)| k).collect(),
+            })
+            .collect())
+    }
+
     pub async fn call_function(&self, function_name: &str, arg: &str) -> Result<i64, CoreError> {
         let url = format!("{}/{function_name}", self.device_base_url());
         let resp = self
@@ -222,7 +272,9 @@ enum Backend {
 pub struct RelayController {
     backend: Backend,
     relays: RwLock<[RelayState; 3]>,
+    last_name: RwLock<Option<String>>,
     last_battery: RwLock<Option<BatteryInfo>>,
+    last_copper: RwLock<Option<CopperTelemetry>>,
 }
 
 impl RelayController {
@@ -230,7 +282,9 @@ impl RelayController {
         Self {
             backend: Backend::Cloud(client),
             relays: RwLock::new(default_relay_states()),
+            last_name: RwLock::new(None),
             last_battery: RwLock::new(None),
+            last_copper: RwLock::new(None),
         }
     }
 
@@ -241,15 +295,31 @@ impl RelayController {
         } else {
             id
         };
+        let is_copper = device_id == crate::model::DEFAULT_COPPER_DEVICE_ID;
+        let name = if is_copper {
+            Some("Robotoner".to_string())
+        } else {
+            Some("Wireless_Multi-VFL".to_string())
+        };
+        let copper = if is_copper {
+            Some(CopperTelemetry {
+                i2c_devices: Some("none".to_string()),
+                analog_v: Some("A0=0.01 A1=0.00 A2=0.00 A3=0.00 A4=0.00 A5=0.00".to_string()),
+            })
+        } else {
+            None
+        };
         Self {
             backend: Backend::Mock { device_id },
             relays: RwLock::new(default_relay_states()),
+            last_name: RwLock::new(name),
             last_battery: RwLock::new(Some(BatteryInfo {
                 charge_pct: Some(85.0),
                 voltage: Some(4.02),
                 state: Some("charging".to_string()),
                 power_source: Some("usb_host".to_string()),
             })),
+            last_copper: RwLock::new(copper),
         }
     }
 
@@ -328,25 +398,60 @@ impl RelayController {
                     None
                 };
 
+                *self.last_name.write().await = info.name.clone();
+
+                let copper = if has_var("i2c_devices") || has_var("analog_v") {
+                    let (i2c_res, analog_res) = tokio::join!(
+                        async {
+                            if has_var("i2c_devices") {
+                                client.get_variable("i2c_devices").await.ok()
+                            } else {
+                                None
+                            }
+                        },
+                        async {
+                            if has_var("analog_v") {
+                                client.get_variable("analog_v").await.ok()
+                            } else {
+                                None
+                            }
+                        },
+                    );
+                    let c = CopperTelemetry {
+                        i2c_devices: i2c_res.and_then(|v| v.as_str().map(str::to_string)),
+                        analog_v: analog_res.and_then(|v| v.as_str().map(str::to_string)),
+                    };
+                    *self.last_copper.write().await = Some(c.clone());
+                    Some(c)
+                } else {
+                    None
+                };
+
                 Ok(SystemStatus {
                     device_id: info.device_id,
+                    name: info.name,
                     transport: TransportMode::CloudLte,
                     connected: info.connected,
                     relays: relays.clone(),
                     battery,
+                    copper,
                     functions: info.functions,
                     variables: info.variables,
                 })
             }
             Backend::Mock { device_id } => {
                 let relays = self.relays.read().await;
+                let name = self.last_name.read().await.clone();
                 let battery = self.last_battery.read().await.clone();
+                let copper = self.last_copper.read().await.clone();
                 Ok(SystemStatus {
                     device_id: device_id.clone(),
+                    name,
                     transport: TransportMode::Mock,
                     connected: true,
                     relays: relays.clone(),
                     battery,
+                    copper,
                     functions: vec!["relay".to_string()],
                     variables: vec![
                         "relay_mask".to_string(),
@@ -468,23 +573,29 @@ impl RelayController {
 
     async fn snapshot(&self) -> Result<SystemStatus, CoreError> {
         let relays = self.relays.read().await.clone();
+        let name = self.last_name.read().await.clone();
         let battery = self.last_battery.read().await.clone();
+        let copper = self.last_copper.read().await.clone();
         match &self.backend {
             Backend::Cloud(client) => Ok(SystemStatus {
                 device_id: client.device_id().to_string(),
+                name,
                 transport: TransportMode::CloudLte,
                 connected: true,
                 relays,
                 battery,
+                copper,
                 functions: vec![client.function_name().to_string()],
                 variables: Vec::new(),
             }),
             Backend::Mock { device_id } => Ok(SystemStatus {
                 device_id: device_id.clone(),
+                name,
                 transport: TransportMode::Mock,
                 connected: true,
                 relays,
                 battery,
+                copper,
                 functions: vec!["relay".to_string()],
                 variables: vec!["relay_mask".to_string()],
             }),

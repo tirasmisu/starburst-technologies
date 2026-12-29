@@ -46,6 +46,8 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
+    /// List all devices in the Particle Product (Fiber + Copper)
+    Devices,
     /// Show device connectivity, discovered functions/variables, and relay states
     Status,
     /// Turn a relay channel (1, 2, or 3) on or off
@@ -75,6 +77,50 @@ enum OnOff {
 async fn main() {
     let cli = Cli::parse();
 
+    if let Commands::Devices = cli.command {
+        if cli.mock {
+            println!("Mock devices:");
+            println!("  [online ] e00fce68b95a20483e95b3c8  Wireless_Multi-VFL  (fn: relay)");
+            println!("  [online ] e00fce68bd5290907b5f1e39  Robotoner           (fn: relay, pin)");
+            return;
+        }
+        let token = cli.token.unwrap_or_else(|| {
+            eprintln!("error: PARTICLE_ACCESS_TOKEN is not set (pass --token or use --mock)");
+            std::process::exit(2);
+        });
+        let product_id = if cli.product_id == 0 {
+            None
+        } else {
+            Some(cli.product_id)
+        };
+        let config = ParticleCloudConfig::new(cli.device_id, token)
+            .with_product_id(product_id)
+            .with_function_name(cli.function);
+        let client = ParticleCloudClient::new(config).unwrap_or_else(|err| {
+            eprintln!("error: {err}");
+            std::process::exit(1);
+        });
+        match client.list_product_devices().await {
+            Ok(devices) => {
+                for d in devices {
+                    let st = if d.connected { "online " } else { "offline" };
+                    let name = d.name.as_deref().unwrap_or("<unnamed>");
+                    let fns = if d.functions.is_empty() {
+                        "none".to_string()
+                    } else {
+                        d.functions.join(", ")
+                    };
+                    println!("  [{st}] {}  {name:<20} (fn: {fns})", d.device_id);
+                }
+            }
+            Err(err) => {
+                eprintln!("error: {err}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
     let controller = if cli.mock {
         RelayController::new_mock(cli.device_id)
     } else {
@@ -100,6 +146,7 @@ async fn main() {
     };
 
     let result = match cli.command {
+        Commands::Devices => unreachable!(),
         Commands::Status => controller.status().await,
         Commands::Set { channel, state } => {
             let ch = RelayChannel::try_from(channel).expect("clap validated range 1..=3");
@@ -123,6 +170,9 @@ async fn main() {
 }
 
 fn print_status(status: &SystemStatus) {
+    if let Some(name) = &status.name {
+        println!("Name      : {name}");
+    }
     println!("Device ID : {}", status.device_id);
     println!("Transport : {:?}", status.transport);
     println!(
@@ -147,6 +197,14 @@ fn print_status(status: &SystemStatus) {
         let state = b.state.as_deref().unwrap_or("unknown");
         let src = b.power_source.as_deref().unwrap_or("unknown");
         println!("Battery   : {pct} ({volts}, {state}, {src})");
+    }
+    if let Some(c) = &status.copper {
+        if let Some(i2c) = &c.i2c_devices {
+            println!("I2C Bus   : {i2c}");
+        }
+        if let Some(analog) = &c.analog_v {
+            println!("Analog V  : {analog}");
+        }
     }
     println!();
     for relay in &status.relays {

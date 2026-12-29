@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -6,18 +7,61 @@ use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use axum::Router;
-use starburst_core::{
-    CoreError, ParticleCloudClient, ParticleCloudConfig, RelayChannel, RelayController,
-    DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID,
-};
 use serde::Deserialize;
 use serde_json::json;
+use starburst_core::{
+    CoreError, DeviceInfo, ParticleCloudClient, ParticleCloudConfig, RelayChannel, RelayController,
+    DEFAULT_BORON_DEVICE_ID, DEFAULT_COPPER_DEVICE_ID, DEFAULT_PRODUCT_ID,
+};
+use tokio::sync::RwLock;
 
 const INDEX_HTML: &str = include_str!("../static/index.html");
 
 #[derive(Clone)]
 struct AppState {
-    controller: Arc<RelayController>,
+    default_device_id: String,
+    product_id: Option<u32>,
+    access_token: Option<String>,
+    function_name: String,
+    controllers: Arc<RwLock<HashMap<String, Arc<RelayController>>>>,
+}
+
+impl AppState {
+    async fn controller_for(&self, device_id: &str) -> Result<Arc<RelayController>, ApiError> {
+        let id = device_id.trim();
+        if let Some(existing) = self.controllers.read().await.get(id).cloned() {
+            return Ok(existing);
+        }
+
+        let ctrl = match &self.access_token {
+            Some(token) => {
+                let config = ParticleCloudConfig::new(id, token)
+                    .with_product_id(self.product_id)
+                    .with_function_name(&self.function_name);
+                let client = ParticleCloudClient::new(config)?;
+                Arc::new(RelayController::new_cloud(client))
+            }
+            None => Arc::new(RelayController::new_mock(id)),
+        };
+
+        self.controllers
+            .write()
+            .await
+            .insert(id.to_string(), ctrl.clone());
+        Ok(ctrl)
+    }
+
+    fn cloud_client_for_listing(&self) -> Result<Option<ParticleCloudClient>, ApiError> {
+        match &self.access_token {
+            Some(token) => {
+                let config = ParticleCloudConfig::new(&self.default_device_id, token)
+                    .with_product_id(self.product_id)
+                    .with_function_name(&self.function_name);
+                Ok(Some(ParticleCloudClient::new(config)?))
+            }
+            None => Ok(None),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -28,6 +72,13 @@ struct SetRelayRequest {
 #[derive(Debug, Deserialize)]
 struct PulseRelayRequest {
     duration_ms: u32,
+}
+
+#[derive(Debug, Deserialize)]
+struct PinTestRequest {
+    pin: String,
+    action: String,
+    duration_ms: Option<u32>,
 }
 
 struct ApiError(CoreError);
@@ -56,7 +107,7 @@ impl From<CoreError> for ApiError {
 
 #[tokio::main]
 async fn main() {
-    let device_id = std::env::var("PARTICLE_DEVICE_ID")
+    let default_device_id = std::env::var("PARTICLE_DEVICE_ID")
         .ok()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| DEFAULT_BORON_DEVICE_ID.to_string());
@@ -75,37 +126,48 @@ async fn main() {
         _ => Some(DEFAULT_PRODUCT_ID),
     };
 
-    let controller = match std::env::var("PARTICLE_ACCESS_TOKEN") {
-        Ok(token) if !token.trim().is_empty() => {
-            match product_id {
-                Some(pid) => println!(
-                    "Mode: LIVE Particle Cloud LTE (product {pid}, device {device_id}, fn '{function_name}')"
-                ),
-                None => println!(
-                    "Mode: LIVE Particle Cloud LTE (personal device {device_id}, fn '{function_name}')"
-                ),
-            }
-            let config = ParticleCloudConfig::new(&device_id, token)
-                .with_product_id(product_id)
-                .with_function_name(function_name);
-            let client =
-                ParticleCloudClient::new(config).expect("failed to initialize Particle client");
-            RelayController::new_cloud(client)
-        }
-        _ => {
-            println!(
-                "Mode: SIMULATION / MOCK (set PARTICLE_ACCESS_TOKEN for live Boron LTE control)"
-            );
-            RelayController::new_mock(&device_id)
-        }
-    };
+    let access_token = std::env::var("PARTICLE_ACCESS_TOKEN")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+
+    match (&access_token, product_id) {
+        (Some(_), Some(pid)) => println!(
+            "Mode: LIVE Particle Cloud LTE (product {pid}, default device {default_device_id}, fn '{function_name}')"
+        ),
+        (Some(_), None) => println!(
+            "Mode: LIVE Particle Cloud LTE (personal device {default_device_id}, fn '{function_name}')"
+        ),
+        (None, _) => println!(
+            "Mode: SIMULATION / MOCK (set PARTICLE_ACCESS_TOKEN for live Boron LTE control)"
+        ),
+    }
 
     let state = AppState {
-        controller: Arc::new(controller),
+        default_device_id,
+        product_id,
+        access_token,
+        function_name,
+        controllers: Arc::new(RwLock::new(HashMap::new())),
     };
 
     let app = Router::new()
         .route("/", get(index))
+        .route("/api/devices", get(list_devices))
+        .route("/api/devices/{device_id}/status", get(get_device_status))
+        .route(
+            "/api/devices/{device_id}/relays/{channel}/set",
+            post(set_device_relay),
+        )
+        .route(
+            "/api/devices/{device_id}/relays/{channel}/pulse",
+            post(pulse_device_relay),
+        )
+        .route(
+            "/api/devices/{device_id}/relays/all-off",
+            post(all_off_device),
+        )
+        .route("/api/devices/{device_id}/pin-test", post(device_pin_test))
+        // Backwards-compatible single-device routes
         .route("/api/status", get(get_status))
         .route("/api/relays/{channel}/set", post(set_relay))
         .route("/api/relays/{channel}/pulse", post(pulse_relay))
@@ -117,7 +179,7 @@ async fn main() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(3000);
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    println!("StarBurst Technologies Relay Dashboard listening at http://{addr}");
+    println!("StarBurst Technologies Multi-VFL Dashboard listening at http://{addr}");
 
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -129,8 +191,115 @@ async fn index() -> Html<&'static str> {
     Html(INDEX_HTML)
 }
 
-async fn get_status(State(state): State<AppState>) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
-    Ok(Json(state.controller.status().await?))
+async fn list_devices(State(state): State<AppState>) -> Result<Json<Vec<DeviceInfo>>, ApiError> {
+    if let Some(client) = state.cloud_client_for_listing()? {
+        return Ok(Json(client.list_product_devices().await?));
+    }
+
+    Ok(Json(vec![
+        DeviceInfo {
+            device_id: DEFAULT_BORON_DEVICE_ID.to_string(),
+            name: Some("Wireless_Multi-VFL".to_string()),
+            connected: true,
+            cellular: true,
+            last_heard: None,
+            functions: vec!["relay".to_string()],
+            variables: vec!["relay_mask".to_string(), "battery_pct".to_string()],
+        },
+        DeviceInfo {
+            device_id: DEFAULT_COPPER_DEVICE_ID.to_string(),
+            name: Some("Robotoner".to_string()),
+            connected: true,
+            cellular: true,
+            last_heard: None,
+            functions: vec!["relay".to_string(), "pin".to_string()],
+            variables: vec![
+                "relay_mask".to_string(),
+                "i2c_devices".to_string(),
+                "analog_v".to_string(),
+            ],
+        },
+    ]))
+}
+
+async fn get_device_status(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
+    let ctrl = state.controller_for(&device_id).await?;
+    Ok(Json(ctrl.status().await?))
+}
+
+async fn set_device_relay(
+    State(state): State<AppState>,
+    Path((device_id, channel)): Path<(String, u8)>,
+    Json(body): Json<SetRelayRequest>,
+) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
+    let ch = RelayChannel::try_from(channel)?;
+    let ctrl = state.controller_for(&device_id).await?;
+    Ok(Json(ctrl.set_relay(ch, body.on).await?))
+}
+
+async fn pulse_device_relay(
+    State(state): State<AppState>,
+    Path((device_id, channel)): Path<(String, u8)>,
+    Json(body): Json<PulseRelayRequest>,
+) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
+    let ch = RelayChannel::try_from(channel)?;
+    let ctrl = state.controller_for(&device_id).await?;
+    Ok(Json(ctrl.pulse_relay(ch, body.duration_ms).await?))
+}
+
+async fn all_off_device(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
+    let ctrl = state.controller_for(&device_id).await?;
+    Ok(Json(ctrl.all_off().await?))
+}
+
+async fn device_pin_test(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+    Json(body): Json<PinTestRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let pin = body.pin.trim().to_ascii_lowercase();
+    let action = body.action.trim().to_ascii_lowercase();
+    let arg = if pin == "all" && action == "off" {
+        "all:off".to_string()
+    } else {
+        match action.as_str() {
+            "on" | "off" => format!("{pin}:{action}"),
+            "pulse" => {
+                let duration_ms = body.duration_ms.unwrap_or(1500);
+                if !(100..=10_000).contains(&duration_ms) {
+                    return Err(ApiError(CoreError::InvalidDuration(duration_ms)));
+                }
+                format!("{pin}:pulse:{duration_ms}")
+            }
+            _ => {
+                return Err(ApiError(CoreError::Protocol(format!(
+                    "invalid pin action '{action}'; expected on, off, or pulse"
+                ))));
+            }
+        }
+    };
+
+    let ctrl = state.controller_for(&device_id).await?;
+    let return_value = ctrl.call_raw_function("pin", &arg).await?;
+    Ok(Json(json!({
+        "ok": return_value >= 0,
+        "pin": pin,
+        "action": action,
+        "return_value": return_value,
+    })))
+}
+
+async fn get_status(
+    State(state): State<AppState>,
+) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
+    let ctrl = state.controller_for(&state.default_device_id).await?;
+    Ok(Json(ctrl.status().await?))
 }
 
 async fn set_relay(
@@ -139,7 +308,8 @@ async fn set_relay(
     Json(body): Json<SetRelayRequest>,
 ) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
     let ch = RelayChannel::try_from(channel)?;
-    Ok(Json(state.controller.set_relay(ch, body.on).await?))
+    let ctrl = state.controller_for(&state.default_device_id).await?;
+    Ok(Json(ctrl.set_relay(ch, body.on).await?))
 }
 
 async fn pulse_relay(
@@ -148,11 +318,13 @@ async fn pulse_relay(
     Json(body): Json<PulseRelayRequest>,
 ) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
     let ch = RelayChannel::try_from(channel)?;
-    Ok(Json(
-        state.controller.pulse_relay(ch, body.duration_ms).await?,
-    ))
+    let ctrl = state.controller_for(&state.default_device_id).await?;
+    Ok(Json(ctrl.pulse_relay(ch, body.duration_ms).await?))
 }
 
-async fn all_off(State(state): State<AppState>) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
-    Ok(Json(state.controller.all_off().await?))
+async fn all_off(
+    State(state): State<AppState>,
+) -> Result<Json<starburst_core::SystemStatus>, ApiError> {
+    let ctrl = state.controller_for(&state.default_device_id).await?;
+    Ok(Json(ctrl.all_off().await?))
 }

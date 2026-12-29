@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>StarBurst Technologies — Relay Controller</title>
+  <title>StarBurst Technologies — Multi-VFL Controller</title>
   <style>
     :root {
       --bg: #0b1018;
@@ -44,27 +44,13 @@
       gap: 12px;
       padding-bottom: 18px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
-    .brand h1 {
-      margin: 0;
-      font-size: 1.35rem;
-      letter-spacing: -0.01em;
-    }
-    .brand p {
-      margin: 4px 0 0;
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
+    .brand h1 { margin: 0; font-size: 1.35rem; letter-spacing: -0.01em; }
+    .brand p { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); }
 
-    .badges {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-
+    .badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .badge {
       display: inline-flex;
       align-items: center;
@@ -79,12 +65,44 @@
     }
     .badge.live { color: var(--on); border-color: rgba(34, 197, 94, 0.4); background: var(--on-bg); }
     .badge.mock { color: var(--warn); border-color: rgba(245, 158, 11, 0.4); background: var(--warn-bg); }
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: currentColor;
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    .device-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
     }
+    .device-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .device-tab.active {
+      border-color: var(--accent);
+      background: rgba(0, 168, 224, 0.14);
+      color: #e0f5ff;
+    }
+    .device-tab .tag {
+      font-size: 0.7rem;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #1b2636;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #475569; }
+    .status-dot.online { background: var(--on); }
 
     .toolbar {
       display: flex;
@@ -94,7 +112,6 @@
       gap: 10px;
       margin-bottom: 18px;
     }
-
     .device-id {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.82rem;
@@ -104,7 +121,6 @@
       border-radius: 8px;
       border: 1px solid var(--border);
     }
-
     .toolbar-actions { display: flex; gap: 8px; }
 
     button {
@@ -121,27 +137,16 @@
     button:hover { border-color: #3a506e; background: #1e2c42; }
     button:active { transform: translateY(1px); }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
-
-    button.btn-danger {
-      background: var(--danger-bg);
-      border-color: rgba(239, 68, 68, 0.5);
-      color: #fca5a5;
-    }
+    button.btn-danger { background: var(--danger-bg); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
     button.btn-danger:hover { background: rgba(239, 68, 68, 0.24); }
-
-    button.btn-on {
-      background: var(--on-bg);
-      border-color: rgba(34, 197, 94, 0.55);
-      color: #86efac;
-    }
+    button.btn-on { background: var(--on-bg); border-color: rgba(34, 197, 94, 0.55); color: #86efac; }
 
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
       gap: 14px;
-      margin-bottom: 22px;
+      margin-bottom: 18px;
     }
-
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -155,26 +160,9 @@
       border-color: rgba(34, 197, 94, 0.55);
       box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.18), 0 8px 24px rgba(0, 0, 0, 0.25);
     }
-
-    .card-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 10px;
-    }
-    .ch-label {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--accent);
-      font-weight: 700;
-    }
-    .card-title {
-      margin: 3px 0 0;
-      font-size: 0.98rem;
-      font-weight: 600;
-    }
-
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .ch-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 700; }
+    .card-title { margin: 3px 0 0; font-size: 0.98rem; font-weight: 600; }
     .state-pill {
       padding: 4px 10px;
       border-radius: 999px;
@@ -185,41 +173,33 @@
       border: 1px solid var(--border);
       white-space: nowrap;
     }
-    .state-pill.on {
-      background: var(--on-bg);
-      color: var(--on);
-      border-color: rgba(34, 197, 94, 0.45);
-    }
+    .state-pill.on { background: var(--on-bg); color: var(--on); border-color: rgba(34, 197, 94, 0.45); }
+    .pulse-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .pulse-row span { font-size: 0.78rem; color: var(--muted); margin-right: auto; }
+    .pulse-row button { padding: 6px 9px; font-size: 0.78rem; border-radius: 8px; }
 
-    .pulse-row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-    .pulse-row span {
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-right: auto;
-    }
-    .pulse-row button {
-      padding: 6px 10px;
-      font-size: 0.8rem;
-      border-radius: 8px;
-    }
-
-    .log-panel {
+    .panel {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 14px 16px;
+      margin-bottom: 18px;
     }
-    .log-panel h2 {
-      margin: 0 0 10px;
-      font-size: 0.86rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
+    .panel h2 { margin: 0 0 8px; font-size: 0.86rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+    .kv {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      color: #cfe0f5;
+      background: #0f1622;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      word-break: break-word;
     }
+    .pin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; }
+    .pin-grid button { padding: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; border-radius: 8px; }
+
     .log-list {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.78rem;
@@ -240,7 +220,7 @@
     <header>
       <div class="brand">
         <h1>StarBurst Technologies</h1>
-        <p>Fiber &amp; Copper Channel Relay Controller (Particle Boron LTE)</p>
+        <p>Multi-VFL Fiber &amp; Copper Controller (Particle Product 18492)</p>
       </div>
       <div class="badges">
         <span id="batBadge" class="badge">Battery: —</span>
@@ -248,6 +228,8 @@
         <span id="connBadge" class="badge"><span class="dot"></span>Status</span>
       </div>
     </header>
+
+    <div id="deviceTabs" class="device-tabs"></div>
 
     <div class="toolbar">
       <div id="deviceId" class="device-id">Device: —</div>
@@ -259,13 +241,24 @@
 
     <div id="relayGrid" class="grid"></div>
 
-    <section class="log-panel">
-      <h2>Command Log</h2>
+    <section id="copperPanel" class="panel" style="display:none;">
+      <h2>Copper Diagnostics &amp; Sensors</h2>
+      <div id="copperI2c" class="kv">I2C Bus: —</div>
+      <div id="copperAnalog" class="kv">Analog V: —</div>
+      <div id="pinTestWrap" style="display:none;">
+        <p style="margin:0 0 8px;font-size:0.8rem;color:var(--muted);">Pulse any GPIO pin HIGH for 1.5s to identify Copper relay/toner channels:</p>
+        <div id="pinGrid" class="pin-grid"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 style="color:var(--muted);">Command Log</h2>
       <div id="logList" class="log-list"></div>
     </section>
   </div>
 
   <script>
+    const deviceTabs = document.getElementById('deviceTabs');
     const relayGrid = document.getElementById('relayGrid');
     const batBadge = document.getElementById('batBadge');
     const modeBadge = document.getElementById('modeBadge');
@@ -274,16 +267,21 @@
     const logList = document.getElementById('logList');
     const refreshBtn = document.getElementById('refreshBtn');
     const allOffBtn = document.getElementById('allOffBtn');
+    const copperPanel = document.getElementById('copperPanel');
+    const copperI2c = document.getElementById('copperI2c');
+    const copperAnalog = document.getElementById('copperAnalog');
+    const pinTestWrap = document.getElementById('pinTestWrap');
+    const pinGrid = document.getElementById('pinGrid');
 
+    let devices = [];
+    let activeDeviceId = null;
     let lastStatus = null;
     let busy = false;
     const pulseEnds = {};
 
     function setBusy(isBusy, label = 'Sending to Boron LTE…') {
       busy = isBusy;
-      for (const b of document.querySelectorAll('button')) {
-        b.disabled = isBusy;
-      }
+      for (const b of document.querySelectorAll('button')) b.disabled = isBusy;
       if (isBusy) {
         connBadge.className = 'badge mock';
         connBadge.innerHTML = `<span class="dot"></span>${label}`;
@@ -301,9 +299,35 @@
       logList.prepend(entry);
     }
 
+    function deviceTag(name) {
+      const n = (name || '').toLowerCase();
+      if (n.includes('toner') || n.includes('copper')) return 'Copper';
+      return 'Fiber';
+    }
+
+    function renderDeviceTabs() {
+      deviceTabs.innerHTML = '';
+      for (const d of devices) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'device-tab' + (d.device_id === activeDeviceId ? ' active' : '');
+        const label = d.name || d.device_id.slice(0, 8);
+        btn.innerHTML = `<span class="status-dot ${d.connected ? 'online' : ''}"></span>${label}<span class="tag">${deviceTag(d.name)}</span>`;
+        btn.addEventListener('click', async () => {
+          if (busy || activeDeviceId === d.device_id) return;
+          activeDeviceId = d.device_id;
+          for (const k of Object.keys(pulseEnds)) delete pulseEnds[k];
+          renderDeviceTabs();
+          await loadStatus();
+          addLog(`Switched to ${label}`);
+        });
+        deviceTabs.appendChild(btn);
+      }
+    }
+
     function renderStatus(status) {
       lastStatus = status;
-      deviceIdEl.textContent = `Boron LTE: ${status.device_id}`;
+      deviceIdEl.textContent = `${status.name || 'Boron LTE'}: ${status.device_id}`;
 
       const isMock = status.transport === 'mock';
       modeBadge.className = 'badge ' + (isMock ? 'mock' : 'live');
@@ -317,12 +341,22 @@
         const pct = b.charge_pct != null && b.charge_pct >= 0 ? `${Math.round(b.charge_pct)}%` : '—';
         const volts = b.voltage != null ? `${b.voltage.toFixed(2)}V` : '';
         const st = b.state || '';
-        const cls = st === 'charging' ? 'mock' : (b.charge_pct != null && b.charge_pct < 20 ? 'live' : '');
-        batBadge.className = 'badge ' + (st === 'charging' || st === 'charged' ? 'live' : cls);
+        batBadge.className = 'badge ' + (st === 'charging' || st === 'charged' ? 'live' : '');
         batBadge.textContent = `Battery: ${pct}${volts ? ' · ' + volts : ''}${st ? ' · ' + st : ''}`;
       } else {
         batBadge.className = 'badge';
         batBadge.textContent = 'Battery: —';
+      }
+
+      const hasCopper = !!status.copper;
+      const hasPinFn = (status.functions || []).includes('pin');
+      if (hasCopper || hasPinFn) {
+        copperPanel.style.display = '';
+        copperI2c.textContent = `I2C Bus: ${(status.copper && status.copper.i2c_devices) || '—'}`;
+        copperAnalog.textContent = `Analog V: ${(status.copper && status.copper.analog_v) || '—'}`;
+        pinTestWrap.style.display = hasPinFn ? '' : 'none';
+      } else {
+        copperPanel.style.display = 'none';
       }
 
       const now = Date.now();
@@ -330,12 +364,9 @@
       for (const relay of status.relays) {
         const card = document.createElement('div');
         card.className = 'card' + (relay.is_on ? ' active' : '');
-
         const endMs = pulseEnds[relay.channel];
         const remainingMs = endMs ? Math.max(0, endMs - now) : 0;
-        const pulseText = remainingMs > 0
-          ? ` · Pulse ${Math.ceil(remainingMs / 1000)}s`
-          : '';
+        const pulseText = remainingMs > 0 ? ` · Pulse ${Math.ceil(remainingMs / 1000)}s` : '';
 
         card.innerHTML = `
           <div class="card-head">
@@ -363,15 +394,30 @@
     async function apiCall(path, options) {
       const res = await fetch(path, options);
       const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       return data;
+    }
+
+    function devUrl(suffix) {
+      return activeDeviceId ? `/api/devices/${activeDeviceId}${suffix}` : `/api${suffix}`;
+    }
+
+    async function loadDevices() {
+      try {
+        devices = await apiCall('/api/devices');
+        if (!activeDeviceId && devices.length > 0) {
+          const online = devices.find(d => d.connected) || devices[0];
+          activeDeviceId = online.device_id;
+        }
+        renderDeviceTabs();
+      } catch (err) {
+        addLog(`Devices error: ${err.message}`, true);
+      }
     }
 
     async function loadStatus() {
       try {
-        const status = await apiCall('/api/status');
+        const status = await apiCall(devUrl('/status'));
         renderStatus(status);
       } catch (err) {
         addLog(`Status error: ${err.message}`, true);
@@ -390,11 +436,8 @@
           active = true;
         }
       }
-      if (expired) {
-        loadStatus();
-      } else if (active && lastStatus) {
-        renderStatus(lastStatus);
-      }
+      if (expired && !busy) loadStatus();
+      else if (active && lastStatus) renderStatus(lastStatus);
     }, 250);
 
     relayGrid.addEventListener('click', async (ev) => {
@@ -406,7 +449,7 @@
         if (btn.dataset.action === 'toggle') {
           const on = btn.dataset.next === 'true';
           delete pulseEnds[ch];
-          const status = await apiCall(`/api/relays/${ch}/set`, {
+          const status = await apiCall(devUrl(`/relays/${ch}/set`), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ on }),
@@ -415,14 +458,13 @@
           addLog(`CH${ch} set to ${on ? 'ON' : 'OFF'}`);
         } else if (btn.dataset.action === 'pulse') {
           const duration_ms = Number(btn.dataset.ms);
-          const status = await apiCall(`/api/relays/${ch}/pulse`, {
+          const status = await apiCall(devUrl(`/relays/${ch}/pulse`), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ duration_ms }),
           });
-          if (duration_ms >= 1000) {
-            pulseEnds[ch] = Date.now() + duration_ms;
-          } else {
+          if (duration_ms >= 1000) pulseEnds[ch] = Date.now() + duration_ms;
+          else {
             delete pulseEnds[ch];
             setTimeout(() => { if (!busy) loadStatus(); }, duration_ms + 400);
           }
@@ -437,12 +479,41 @@
       }
     });
 
+    const PINS = ['D0','D1','D2','D3','D4','D5','D6','D7','D8','A0','A1','A2','A3','A4','A5'];
+    for (const pin of PINS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = pin;
+      btn.dataset.pin = pin;
+      pinGrid.appendChild(btn);
+    }
+
+    pinGrid.addEventListener('click', async (ev) => {
+      const btn = ev.target.closest('button[data-pin]');
+      if (!btn || busy) return;
+      const pin = btn.dataset.pin;
+      setBusy(true, `Pulsing ${pin}…`);
+      try {
+        const res = await apiCall(devUrl('/pin-test'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin, action: 'pulse', duration_ms: 1500 }),
+        });
+        addLog(`GPIO ${pin} pulsed 1.5s (return: ${res.return_value})`, !res.ok);
+      } catch (err) {
+        addLog(`GPIO ${pin} error: ${err.message}`, true);
+      } finally {
+        setBusy(false);
+      }
+    });
+
     refreshBtn.addEventListener('click', async () => {
       if (busy) return;
       setBusy(true, 'Refreshing…');
+      await loadDevices();
       await loadStatus();
       setBusy(false);
-      addLog('Refreshed device status');
+      addLog('Refreshed devices & status');
     });
 
     allOffBtn.addEventListener('click', async () => {
@@ -450,7 +521,7 @@
       setBusy(true, 'Turning All Off…');
       try {
         for (const ch of Object.keys(pulseEnds)) delete pulseEnds[ch];
-        const status = await apiCall('/api/relays/all-off', { method: 'POST' });
+        const status = await apiCall(devUrl('/relays/all-off'), { method: 'POST' });
         renderStatus(status);
         addLog('All relays turned OFF');
       } catch (err) {
@@ -460,7 +531,7 @@
       }
     });
 
-    loadStatus().then(() => addLog('Dashboard ready'));
+    loadDevices().then(loadStatus).then(() => addLog('Dashboard ready'));
   </script>
 </body>
 </html>
