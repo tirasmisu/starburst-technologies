@@ -511,10 +511,13 @@
 
     <section id="copperCalcPanel" class="panel" style="display:none;">
       <h2>Copper Distance &amp; Fault Locator</h2>
-      <div class="calc-tabs">
+      <div class="calc-tabs" style="flex-wrap:wrap;">
         <button id="tabLoop" type="button" class="calc-tab active">Loop Short (Ω)</button>
         <button id="tabOpen" type="button" class="calc-tab">Open Break (nF)</button>
         <button id="tabMixed" type="button" class="calc-tab">Mixed Gauge</button>
+        <button id="tabMurray" type="button" class="calc-tab">Murray Loop</button>
+        <button id="tabUnbal" type="button" class="calc-tab">Unbalance %</button>
+        <button id="tabHealth" type="button" class="calc-tab">Line Health / DSL</button>
       </div>
       <div id="loopCalcView">
         <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Enable <strong>Short ON</strong> on Robotoner at the far end, then enter resistance (Ω) from the near-end meter to calculate total cable length and fault location.</p>
@@ -601,6 +604,79 @@
             <div class="res-box"><div class="res-label">Exact Segment</div><div id="resMixedSeg" class="res-val">—</div></div>
             <div class="res-box"><div class="res-label">Total Run / Loop Ω</div><div id="resMixedTotal" class="res-val">—</div></div>
           </div>
+        </div>
+      </div>
+      <div id="murrayCalcView" style="display:none;">
+        <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Cancels out high-resistance wet-splice ground faults using Robotoner's <strong>Far-End Short</strong> and bridge arm resistances (<code>R_a</code> good arm, <code>R_b</code> faulted arm).</p>
+        <div class="calc-grid">
+          <div class="field"><label for="murLen">Total Pair Length (ft)</label><input id="murLen" type="number" min="1" value="1000" /></div>
+          <div class="field"><label for="murRa">Good Arm R_a (Ω)</label><input id="murRa" type="number" step="0.1" min="0" value="750" /></div>
+          <div class="field"><label for="murRb">Faulted Arm R_b (Ω)</label><input id="murRb" type="number" step="0.1" min="0" value="250" /></div>
+        </div>
+        <button id="murCalcBtn" type="button" class="btn-active">Locate Wet-Splice Fault</button>
+        <div id="murCalcOut" style="display:none;">
+          <div class="calc-results">
+            <div class="res-box"><div class="res-label">Distance to Fault</div><div id="resMurDist" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">Position Along Run</div><div id="resMurPct" class="res-val">—</div></div>
+          </div>
+          <div id="murHint" style="margin-top:8px;font-size:0.78rem;color:#fcd34d;display:none;">Note: R_b &gt; R_a — double-check if bridge arms are swapped.</div>
+        </div>
+      </div>
+      <div id="unbalCalcView" style="display:none;">
+        <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Compare Red vs. Black lead resistance to spot corroded splices or loose binding posts (&lt;2% healthy, &gt;5% fault).</p>
+        <div class="calc-grid">
+          <div class="field"><label for="unbRed">Red Lead (Ω)</label><input id="unbRed" type="number" step="0.1" min="0" value="25.5" /></div>
+          <div class="field"><label for="unbBlk">Black Lead (Ω)</label><input id="unbBlk" type="number" step="0.1" min="0" value="25.0" /></div>
+        </div>
+        <button id="unbalCalcBtn" type="button" class="btn-active">Check Unbalance %</button>
+        <div id="unbalCalcOut" style="display:none;">
+          <div class="calc-results">
+            <div class="res-box"><div class="res-label">Unbalance %</div><div id="resUnbPct" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">Spec Status</div><div id="resUnbStatus" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">Higher Lead</div><div id="resUnbLead" class="res-val">—</div></div>
+          </div>
+          <div id="resUnbMsg" style="margin-top:8px;font-size:0.8rem;color:var(--muted);"></div>
+        </div>
+      </div>
+      <div id="healthCalcView" style="display:none;">
+        <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Check expected AT&amp;T working-loop current (mA), 1 MHz attenuation, and healthy VDSL2 / ADSL2+ speed tier from measured Loop Ω.</p>
+        <div class="calc-grid">
+          <div class="field"><label for="hlGauge">Wire Gauge</label><select id="hlGauge"><option value="awg26">26 AWG</option><option value="awg24" selected>24 AWG</option><option value="awg22">22 AWG</option><option value="awg19">19 AWG</option></select></div>
+          <div class="field"><label for="hlLoop">Loop Resistance (Ω)</label><input id="hlLoop" type="number" step="0.1" min="0.1" value="100" /></div>
+          <div class="field"><label for="hlVolt">CO Battery (V)</label><input id="hlVolt" type="number" step="0.5" min="1" value="48" /></div>
+          <div class="field"><label for="hlTemp">Temp (°F)</label><input id="hlTemp" type="number" value="68" /></div>
+        </div>
+        <button id="healthCalcBtn" type="button" class="btn-active">Check Line Health &amp; DSL</button>
+        <div id="healthCalcOut" style="display:none;">
+          <div class="calc-results">
+            <div class="res-box"><div class="res-label">Loop Current / Spec</div><div id="resHlMa" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">1 MHz Attenuation</div><div id="resHlAtten" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">Expected DSL Tier</div><div id="resHlDsl" class="res-val" style="font-size:0.88rem;">—</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="fiberCalcPanel" class="panel" style="display:none;">
+      <h2>Fiber Optical ↔ Sheath Footage Converter (Helix Factor)</h2>
+      <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Convert between OTDR/optical fiber length and real cable sheath footage to walk (loose-tube fiber is typically 1%–3% longer than the sheath).</p>
+      <div class="calc-grid">
+        <div class="field">
+          <label for="fibDir">Conversion</label>
+          <select id="fibDir">
+            <option value="opt2sh" selected>Optical → Sheath</option>
+            <option value="sh2opt">Sheath → Optical</option>
+          </select>
+        </div>
+        <div class="field"><label for="fibLen">Measured Length (ft)</label><input id="fibLen" type="number" step="1" min="1" value="1020" /></div>
+        <div class="field"><label for="fibHelix">Helix Factor (%)</label><input id="fibHelix" type="number" step="0.1" min="0" max="20" value="2.0" /></div>
+      </div>
+      <button id="fibCalcBtn" type="button" class="btn-active">Convert Fiber Footage</button>
+      <div id="fibCalcOut" style="display:none;">
+        <div class="calc-results">
+          <div class="res-box"><div class="res-label">Physical Sheath Distance</div><div id="resFibSheath" class="res-val" style="color:#7dd3fc;">—</div></div>
+          <div class="res-box"><div class="res-label">Optical Fiber Length</div><div id="resFibOpt" class="res-val" style="color:#7dd3fc;">—</div></div>
+          <div class="res-box"><div class="res-label">Excess Fiber in Sheath</div><div id="resFibEx" class="res-val" style="color:#7dd3fc;">—</div></div>
         </div>
       </div>
     </section>
@@ -732,6 +808,17 @@
     const resMixedLoc = document.getElementById('resMixedLoc');
     const resMixedSeg = document.getElementById('resMixedSeg');
     const resMixedTotal = document.getElementById('resMixedTotal');
+    const tabMurray = document.getElementById('tabMurray');
+    const tabUnbal = document.getElementById('tabUnbal');
+    const tabHealth = document.getElementById('tabHealth');
+    const murrayCalcView = document.getElementById('murrayCalcView');
+    const unbalCalcView = document.getElementById('unbalCalcView');
+    const healthCalcView = document.getElementById('healthCalcView');
+    const murCalcBtn = document.getElementById('murCalcBtn');
+    const unbalCalcBtn = document.getElementById('unbalCalcBtn');
+    const healthCalcBtn = document.getElementById('healthCalcBtn');
+    const fiberCalcPanel = document.getElementById('fiberCalcPanel');
+    const fibCalcBtn = document.getElementById('fibCalcBtn');
     const voltGrid = document.getElementById('voltGrid');
 
     let testLocked = false;
@@ -1117,6 +1204,7 @@
       const hasCopper = kind === 'copper_toner' || !!status.copper;
       const hasPinFn = (status.functions || []).includes('pin');
       sweepBtn.style.display = kind === 'fiber_vfl' ? '' : 'none';
+      fiberCalcPanel.style.display = kind === 'fiber_vfl' ? '' : 'none';
       copperCalcPanel.style.display = kind === 'copper_toner' ? '' : 'none';
       if (hasCopper || hasPinFn) {
         copperPanel.style.display = '';
@@ -1447,13 +1535,111 @@
       tabLoop.classList.toggle('active', which === 'loop');
       tabOpen.classList.toggle('active', which === 'open');
       tabMixed.classList.toggle('active', which === 'mixed');
+      tabMurray.classList.toggle('active', which === 'murray');
+      tabUnbal.classList.toggle('active', which === 'unbal');
+      tabHealth.classList.toggle('active', which === 'health');
       loopCalcView.style.display = which === 'loop' ? '' : 'none';
       openCalcView.style.display = which === 'open' ? '' : 'none';
       mixedCalcView.style.display = which === 'mixed' ? '' : 'none';
+      murrayCalcView.style.display = which === 'murray' ? '' : 'none';
+      unbalCalcView.style.display = which === 'unbal' ? '' : 'none';
+      healthCalcView.style.display = which === 'health' ? '' : 'none';
     }
     tabLoop.addEventListener('click', () => showCalcTab('loop'));
     tabOpen.addEventListener('click', () => showCalcTab('open'));
     tabMixed.addEventListener('click', () => showCalcTab('mixed'));
+    tabMurray.addEventListener('click', () => showCalcTab('murray'));
+    tabUnbal.addEventListener('click', () => showCalcTab('unbal'));
+    tabHealth.addEventListener('click', () => showCalcTab('health'));
+
+    murCalcBtn.addEventListener('click', async () => {
+      try {
+        const res = await apiCall('/api/copper/murray-loop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            total_length_ft: parseFloat(document.getElementById('murLen').value),
+            r_a_ohms: parseFloat(document.getElementById('murRa').value),
+            r_b_ohms: parseFloat(document.getElementById('murRb').value),
+          }),
+        });
+        document.getElementById('murCalcOut').style.display = '';
+        document.getElementById('resMurDist').textContent = `${res.distance_to_fault_ft.toFixed(1)} ft (${res.distance_to_fault_m.toFixed(1)} m)`;
+        document.getElementById('resMurPct').textContent = `${res.fault_pct.toFixed(1)}% of ${res.total_length_ft.toFixed(0)} ft`;
+        document.getElementById('murHint').style.display = res.arms_swapped_hint ? '' : 'none';
+        lastCalcSummary = `Murray Loop Fault: ${res.distance_to_fault_ft.toFixed(1)} ft (${res.fault_pct.toFixed(1)}% of ${res.total_length_ft.toFixed(0)} ft)`;
+        addLog(lastCalcSummary);
+      } catch (err) {
+        addLog(`Murray Loop error: ${err.message}`, true);
+      }
+    });
+
+    unbalCalcBtn.addEventListener('click', async () => {
+      try {
+        const res = await apiCall('/api/copper/unbalance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            r_red_ohms: parseFloat(document.getElementById('unbRed').value),
+            r_black_ohms: parseFloat(document.getElementById('unbBlk').value),
+          }),
+        });
+        document.getElementById('unbalCalcOut').style.display = '';
+        document.getElementById('resUnbPct').textContent = `${res.unbalance_pct.toFixed(2)}%`;
+        document.getElementById('resUnbStatus').textContent = res.status.toUpperCase();
+        document.getElementById('resUnbLead').textContent = res.higher_lead.toUpperCase();
+        document.getElementById('resUnbMsg').textContent = `${res.summary} (Δ ${res.delta_ohms.toFixed(2)} Ω)`;
+        lastCalcSummary = `Unbalance: ${res.unbalance_pct.toFixed(2)}% [${res.status.toUpperCase()}] — ${res.summary}`;
+        addLog(lastCalcSummary);
+      } catch (err) {
+        addLog(`Unbalance error: ${err.message}`, true);
+      }
+    });
+
+    healthCalcBtn.addEventListener('click', async () => {
+      try {
+        const res = await apiCall('/api/copper/line-health', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gauge: document.getElementById('hlGauge').value,
+            loop_ohms: parseFloat(document.getElementById('hlLoop').value),
+            co_voltage: parseFloat(document.getElementById('hlVolt').value),
+            temp_f: parseFloat(document.getElementById('hlTemp').value),
+          }),
+        });
+        document.getElementById('healthCalcOut').style.display = '';
+        document.getElementById('resHlMa').textContent = `${res.loop_current_ma.toFixed(1)} mA · ${res.spec_status.toUpperCase()}`;
+        document.getElementById('resHlAtten').textContent = `${res.attenuation_1mhz_db.toFixed(1)} dB (${res.loop_length_ft.toFixed(0)} ft)`;
+        document.getElementById('resHlDsl').textContent = res.estimated_dsl_profile;
+        lastCalcSummary = `Line Health: ${res.loop_current_ma.toFixed(1)} mA [${res.spec_status.toUpperCase()}], ${res.attenuation_1mhz_db.toFixed(1)} dB @ 1MHz, ${res.estimated_dsl_profile}`;
+        addLog(lastCalcSummary);
+      } catch (err) {
+        addLog(`Line Health error: ${err.message}`, true);
+      }
+    });
+
+    fibCalcBtn.addEventListener('click', async () => {
+      try {
+        const res = await apiCall('/api/fiber/sheath-convert', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            length_ft: parseFloat(document.getElementById('fibLen').value),
+            helix_factor_pct: parseFloat(document.getElementById('fibHelix').value),
+            sheath_to_optical: document.getElementById('fibDir').value === 'sh2opt',
+          }),
+        });
+        document.getElementById('fibCalcOut').style.display = '';
+        document.getElementById('resFibSheath').textContent = `${res.sheath_ft.toFixed(1)} ft (${res.sheath_m.toFixed(1)} m)`;
+        document.getElementById('resFibOpt').textContent = `${res.optical_ft.toFixed(1)} ft (${res.optical_m.toFixed(1)} m)`;
+        document.getElementById('resFibEx').textContent = `${res.excess_ft.toFixed(1)} ft (${res.helix_factor_pct.toFixed(1)}%)`;
+        lastCalcSummary = `Fiber Sheath Convert (${res.helix_factor_pct}% helix): Optical ${res.optical_ft.toFixed(1)} ft ↔ Sheath ${res.sheath_ft.toFixed(1)} ft`;
+        addLog(lastCalcSummary);
+      } catch (err) {
+        addLog(`Fiber calc error: ${err.message}`, true);
+      }
+    });
 
     mixedCalcBtn.addEventListener('click', async () => {
       const segments = [];

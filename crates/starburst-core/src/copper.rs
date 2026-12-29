@@ -292,3 +292,205 @@ pub fn calculate_mixed_gauge(req: &MixedGaugeRequest) -> Result<MixedGaugeResult
         offset_in_segment_ft,
     })
 }
+
+/// Inputs for the Murray Loop bridge test (cancels out high-resistance wet-splice ground faults).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MurrayLoopRequest {
+    pub total_length_ft: f64,
+    pub r_a_ohms: f64,
+    pub r_b_ohms: f64,
+}
+
+/// Output from the Murray Loop wet-splice fault locator.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MurrayLoopResult {
+    pub total_length_ft: f64,
+    pub distance_to_fault_ft: f64,
+    pub distance_to_fault_m: f64,
+    pub fault_pct: f64,
+    pub arms_swapped_hint: bool,
+}
+
+/// Compute distance to a ground fault along a pair with a far-end Robotoner short:
+/// `x = (2 * L * R_b) / (R_a + R_b)`.
+pub fn calculate_murray_loop(req: &MurrayLoopRequest) -> Result<MurrayLoopResult, CoreError> {
+    if !req.total_length_ft.is_finite() || req.total_length_ft <= 0.0 {
+        return Err(CoreError::Protocol(
+            "total_length_ft must be a positive number".to_string(),
+        ));
+    }
+    if !req.r_a_ohms.is_finite()
+        || !req.r_b_ohms.is_finite()
+        || req.r_a_ohms < 0.0
+        || req.r_b_ohms < 0.0
+        || (req.r_a_ohms + req.r_b_ohms) <= 0.0
+    {
+        return Err(CoreError::Protocol(
+            "bridge resistances must be non-negative and sum to > 0".to_string(),
+        ));
+    }
+
+    let raw_ft = (2.0 * req.total_length_ft * req.r_b_ohms) / (req.r_a_ohms + req.r_b_ohms);
+    let arms_swapped_hint = req.r_b_ohms > req.r_a_ohms;
+    let distance_to_fault_ft = raw_ft.clamp(0.0, req.total_length_ft);
+    let fault_pct = ((distance_to_fault_ft / req.total_length_ft) * 100.0).clamp(0.0, 100.0);
+
+    Ok(MurrayLoopResult {
+        total_length_ft: req.total_length_ft,
+        distance_to_fault_ft,
+        distance_to_fault_m: distance_to_fault_ft * FEET_TO_METERS,
+        fault_pct,
+        arms_swapped_hint,
+    })
+}
+
+/// Inputs for Tip/Ring (Red vs. Black) resistance unbalance check.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnbalanceRequest {
+    pub r_red_ohms: f64,
+    pub r_black_ohms: f64,
+}
+
+/// Result of Tip/Ring resistance unbalance analysis.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnbalanceResult {
+    pub total_ohms: f64,
+    pub delta_ohms: f64,
+    pub unbalance_pct: f64,
+    pub higher_lead: String,
+    pub status: String,
+    pub summary: String,
+}
+
+/// Evaluate Red vs. Black lead resistance balance to detect corroded splices or loose posts.
+pub fn calculate_unbalance(req: &UnbalanceRequest) -> Result<UnbalanceResult, CoreError> {
+    if !req.r_red_ohms.is_finite()
+        || !req.r_black_ohms.is_finite()
+        || req.r_red_ohms < 0.0
+        || req.r_black_ohms < 0.0
+        || (req.r_red_ohms + req.r_black_ohms) <= 0.0
+    {
+        return Err(CoreError::Protocol(
+            "r_red_ohms and r_black_ohms must be non-negative and sum to > 0".to_string(),
+        ));
+    }
+
+    let total_ohms = req.r_red_ohms + req.r_black_ohms;
+    let delta_ohms = (req.r_red_ohms - req.r_black_ohms).abs();
+    let unbalance_pct = (delta_ohms / total_ohms) * 100.0;
+
+    let higher_lead = if delta_ohms < 0.01 {
+        "balanced".to_string()
+    } else if req.r_red_ohms > req.r_black_ohms {
+        "red".to_string()
+    } else {
+        "black".to_string()
+    };
+
+    let (status, summary) = if unbalance_pct < 2.0 {
+        ("pass".to_string(), "Healthy balanced copper pair".to_string())
+    } else if unbalance_pct <= 5.0 {
+        (
+            "marginal".to_string(),
+            format!("Marginal unbalance — inspect {higher_lead} lead splices"),
+        )
+    } else {
+        (
+            "fail".to_string(),
+            format!("High unbalance — likely corroded splice or loose post on {higher_lead} lead"),
+        )
+    };
+
+    Ok(UnbalanceResult {
+        total_ohms,
+        delta_ohms,
+        unbalance_pct,
+        higher_lead,
+        status,
+        summary,
+    })
+}
+
+/// Inputs for AT&T working-loop current spec check & VDSL2/ADSL2+ speed estimate.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LineHealthRequest {
+    pub loop_ohms: f64,
+    pub gauge: WireGauge,
+    pub co_voltage: Option<f64>,
+    pub co_feed_ohms: Option<f64>,
+    pub temp_f: Option<f64>,
+}
+
+/// Output of loop current specification check and estimated DSL attenuation/profile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LineHealthResult {
+    pub loop_length_ft: f64,
+    pub loop_length_m: f64,
+    pub loop_current_ma: f64,
+    pub spec_status: String,
+    pub attenuation_1mhz_db: f64,
+    pub estimated_dsl_profile: String,
+}
+
+/// Calculate expected loop current (mA), AT&T spec status, 1 MHz attenuation, and DSL tier.
+pub fn calculate_line_health(req: &LineHealthRequest) -> Result<LineHealthResult, CoreError> {
+    if !req.loop_ohms.is_finite() || req.loop_ohms <= 0.0 {
+        return Err(CoreError::Protocol(
+            "loop_ohms must be a positive number".to_string(),
+        ));
+    }
+
+    let co_voltage = req.co_voltage.unwrap_or(48.0);
+    let co_feed_ohms = req.co_feed_ohms.unwrap_or(400.0);
+    if !co_voltage.is_finite() || co_voltage <= 0.0 || !co_feed_ohms.is_finite() || co_feed_ohms < 0.0
+    {
+        return Err(CoreError::Protocol(
+            "co_voltage must be positive and co_feed_ohms non-negative".to_string(),
+        ));
+    }
+
+    let line = calculate_copper_line(&CopperCalculationRequest {
+        loop_ohms: req.loop_ohms,
+        fault_ohms: None,
+        gauge: req.gauge,
+        temp_f: req.temp_f,
+    })?;
+
+    let loop_current_ma = (co_voltage / (req.loop_ohms + co_feed_ohms)) * 1000.0;
+    let spec_status = if loop_current_ma >= 23.0 && req.loop_ohms <= 1300.0 {
+        "pass".to_string()
+    } else if loop_current_ma >= 20.0 && req.loop_ohms <= 1500.0 {
+        "marginal".to_string()
+    } else {
+        "fail".to_string()
+    };
+
+    let db_per_kft = match req.gauge {
+        WireGauge::Awg26 => 7.4,
+        WireGauge::Awg24 => 5.9,
+        WireGauge::Awg22 => 4.7,
+        WireGauge::Awg19 => 3.3,
+    };
+    let attenuation_1mhz_db = (line.total_distance_ft / 1000.0) * db_per_kft;
+
+    let estimated_dsl_profile = if line.total_distance_ft <= 1000.0 {
+        "VDSL2 17a/35b (~100–300 Mbps)".to_string()
+    } else if line.total_distance_ft <= 2500.0 {
+        "VDSL2 17a (~50–100 Mbps)".to_string()
+    } else if line.total_distance_ft <= 4000.0 {
+        "VDSL2 8b/12a (~25–50 Mbps)".to_string()
+    } else if line.total_distance_ft <= 9000.0 {
+        "ADSL2+ (~10–24 Mbps)".to_string()
+    } else {
+        "Long Loop ADSL2+ (< 10 Mbps)".to_string()
+    };
+
+    Ok(LineHealthResult {
+        loop_length_ft: line.total_distance_ft,
+        loop_length_m: line.total_distance_m,
+        loop_current_ma,
+        spec_status,
+        attenuation_1mhz_db,
+        estimated_dsl_profile,
+    })
+}

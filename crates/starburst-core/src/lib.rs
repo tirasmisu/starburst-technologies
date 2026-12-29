@@ -11,16 +11,20 @@
 pub mod cloud;
 pub mod copper;
 pub mod error;
+pub mod fiber;
 pub mod model;
 pub mod protocol;
 
 pub use cloud::{ParticleCloudClient, ParticleCloudConfig, RelayController};
 pub use copper::{
-    calculate_copper_line, calculate_mixed_gauge, calculate_open_break, voltage_divider_ohms,
-    CableSegment, CopperCalculationRequest, CopperCalculationResult, MixedGaugeRequest,
-    MixedGaugeResult, OpenBreakRequest, OpenBreakResult, WireGauge, CAT6_NF_PER_1000FT,
+    calculate_copper_line, calculate_line_health, calculate_mixed_gauge, calculate_murray_loop,
+    calculate_open_break, calculate_unbalance, voltage_divider_ohms, CableSegment,
+    CopperCalculationRequest, CopperCalculationResult, LineHealthRequest, LineHealthResult,
+    MixedGaugeRequest, MixedGaugeResult, MurrayLoopRequest, MurrayLoopResult, OpenBreakRequest,
+    OpenBreakResult, UnbalanceRequest, UnbalanceResult, WireGauge, CAT6_NF_PER_1000FT,
     COPPER_TEMP_COEFF_PER_C, DEFAULT_TWISTED_PAIR_NF_PER_1000FT,
 };
+pub use fiber::{calculate_fiber_sheath, FiberLengthRequest, FiberLengthResult};
 pub use error::CoreError;
 pub use model::{
     BatteryInfo, CopperTelemetry, DeviceInfo, DeviceKind, RelayAction, RelayChannel, RelayState,
@@ -290,5 +294,64 @@ mod tests {
         assert_eq!(res.fault_segment_gauge, WireGauge::Awg24);
         assert!((res.offset_in_segment_ft - 500.0).abs() < 1.0);
         assert!((res.fault_distance_ft - 1500.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn copper_murray_loop_midpoint() {
+        // Fault at 500 ft on a 1,000 ft pair -> R_b / (R_a + R_b) = 0.25 -> x = 2 * 1000 * 0.25 = 500 ft
+        let res = calculate_murray_loop(&MurrayLoopRequest {
+            total_length_ft: 1000.0,
+            r_a_ohms: 750.0,
+            r_b_ohms: 250.0,
+        })
+        .unwrap();
+        assert!((res.distance_to_fault_ft - 500.0).abs() < 0.1);
+        assert!((res.fault_pct - 50.0).abs() < 0.1);
+        assert!(!res.arms_swapped_hint);
+    }
+
+    #[test]
+    fn copper_resistance_unbalance() {
+        let ok = calculate_unbalance(&UnbalanceRequest {
+            r_red_ohms: 25.5,
+            r_black_ohms: 25.0,
+        })
+        .unwrap();
+        assert_eq!(ok.status, "pass");
+
+        let bad = calculate_unbalance(&UnbalanceRequest {
+            r_red_ohms: 35.0,
+            r_black_ohms: 20.0,
+        })
+        .unwrap();
+        assert_eq!(bad.status, "fail");
+        assert_eq!(bad.higher_lead, "red");
+    }
+
+    #[test]
+    fn copper_line_health_and_dsl() {
+        let res = calculate_line_health(&LineHealthRequest {
+            loop_ohms: 100.0,
+            gauge: WireGauge::Awg24,
+            co_voltage: None,
+            co_feed_ohms: None,
+            temp_f: Some(68.0),
+        })
+        .unwrap();
+        assert!((res.loop_current_ma - 96.0).abs() < 0.5);
+        assert_eq!(res.spec_status, "pass");
+        assert!(res.estimated_dsl_profile.contains("VDSL2"));
+    }
+
+    #[test]
+    fn fiber_optical_to_sheath_conversion() {
+        let res = calculate_fiber_sheath(&FiberLengthRequest {
+            length_ft: 1020.0,
+            helix_factor_pct: Some(2.0),
+            sheath_to_optical: Some(false),
+        })
+        .unwrap();
+        assert!((res.sheath_ft - 1000.0).abs() < 0.1);
+        assert!((res.excess_ft - 20.0).abs() < 0.1);
     }
 }

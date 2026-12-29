@@ -185,6 +185,10 @@ async fn main() {
         .route("/api/copper/calculate", post(copper_calculate))
         .route("/api/copper/open-break", post(copper_open_break))
         .route("/api/copper/mixed-gauge", post(copper_mixed_gauge))
+        .route("/api/copper/murray-loop", post(copper_murray_loop))
+        .route("/api/copper/unbalance", post(copper_unbalance))
+        .route("/api/copper/line-health", post(copper_line_health))
+        .route("/api/fiber/sheath-convert", post(fiber_sheath_convert))
         // Backwards-compatible single-device routes
         .route("/api/status", get(get_status))
         .route("/api/relays/{channel}/set", post(set_relay))
@@ -381,6 +385,30 @@ async fn copper_mixed_gauge(
     Json(body): Json<starburst_core::MixedGaugeRequest>,
 ) -> Result<Json<starburst_core::MixedGaugeResult>, ApiError> {
     Ok(Json(starburst_core::calculate_mixed_gauge(&body)?))
+}
+
+async fn copper_murray_loop(
+    Json(body): Json<starburst_core::MurrayLoopRequest>,
+) -> Result<Json<starburst_core::MurrayLoopResult>, ApiError> {
+    Ok(Json(starburst_core::calculate_murray_loop(&body)?))
+}
+
+async fn copper_unbalance(
+    Json(body): Json<starburst_core::UnbalanceRequest>,
+) -> Result<Json<starburst_core::UnbalanceResult>, ApiError> {
+    Ok(Json(starburst_core::calculate_unbalance(&body)?))
+}
+
+async fn copper_line_health(
+    Json(body): Json<starburst_core::LineHealthRequest>,
+) -> Result<Json<starburst_core::LineHealthResult>, ApiError> {
+    Ok(Json(starburst_core::calculate_line_health(&body)?))
+}
+
+async fn fiber_sheath_convert(
+    Json(body): Json<starburst_core::FiberLengthRequest>,
+) -> Result<Json<starburst_core::FiberLengthResult>, ApiError> {
+    Ok(Json(starburst_core::calculate_fiber_sheath(&body)?))
 }
 
 async fn device_raw_command(
