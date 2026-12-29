@@ -75,7 +75,7 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.5.0-starburst-robotoner";
+String fwVersion = "0.5.1-starburst-robotoner";
 
 void updateTelemetryJson() {
     char buf[280];
@@ -105,7 +105,8 @@ int handlePing(String arg) {
 
 constexpr pin_t ALL_TEST_PINS[] = {
     D0, D1, D2, D3, D4, D5, D6, D7, D8,
-    A0, A1, A2, A3, A4, A5
+    A0, A1, A2, A3, A4, A5,
+    TX, RX, MISO, MOSI, SCK
 };
 
 String formatResetReason(int reason) {
@@ -333,6 +334,11 @@ bool resolvePin(const char* name, pin_t& outPin) {
     if (strcmp(name, "a3") == 0) { outPin = A3; return true; }
     if (strcmp(name, "a4") == 0) { outPin = A4; return true; }
     if (strcmp(name, "a5") == 0) { outPin = A5; return true; }
+    if (strcmp(name, "tx") == 0) { outPin = TX; return true; }
+    if (strcmp(name, "rx") == 0) { outPin = RX; return true; }
+    if (strcmp(name, "miso") == 0) { outPin = MISO; return true; }
+    if (strcmp(name, "mosi") == 0) { outPin = MOSI; return true; }
+    if (strcmp(name, "sck") == 0) { outPin = SCK; return true; }
     return false;
 }
 

@@ -727,7 +727,10 @@
       <div id="voltGrid" class="volt-grid"></div>
       <div id="copperI2c" class="kv">I2C Bus: —</div>
       <div id="pinTestWrap" style="display:none;">
-        <p style="margin:0 0 8px;font-size:0.8rem;color:var(--muted);">Pulse any GPIO pin HIGH for 1.5s to identify Copper relay/toner channels:</p>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <p style="margin:0;font-size:0.8rem;color:var(--muted);">Toggle any Boron GPIO pin <strong>ON / OFF</strong> (all 20 pins) while watching your multimeter for continuity between Red &amp; Black:</p>
+          <button id="allPinsOffBtn" type="button" class="btn-danger" style="padding:4px 9px;font-size:0.74rem;">All Pins Off</button>
+        </div>
         <div id="pinGrid" class="pin-grid"></div>
       </div>
     </section>
@@ -1466,29 +1469,61 @@
       }
     });
 
-    const PINS = ['D0','D1','D2','D3','D4','D5','D6','D7','D8','A0','A1','A2','A3','A4','A5'];
-    for (const pin of PINS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = pin;
-      btn.dataset.pin = pin;
-      pinGrid.appendChild(btn);
+    const PINS = ['D0','D1','D2','D3','D4','D5','D6','D7','D8','A0','A1','A2','A3','A4','A5','TX','RX','MISO','MOSI','SCK'];
+    const pinStates = {};
+    const allPinsOffBtn = document.getElementById('allPinsOffBtn');
+
+    function renderPinGrid() {
+      pinGrid.innerHTML = '';
+      for (const pin of PINS) {
+        const isOn = !!pinStates[pin];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = isOn ? `${pin} ON` : pin;
+        btn.dataset.pin = pin;
+        if (isOn) btn.className = 'btn-active';
+        pinGrid.appendChild(btn);
+      }
     }
+    renderPinGrid();
 
     pinGrid.addEventListener('click', async (ev) => {
       const btn = ev.target.closest('button[data-pin]');
       if (!btn || busy) return;
       const pin = btn.dataset.pin;
-      setBusy(true, `Pulsing ${pin}…`);
+      const nextOn = !pinStates[pin];
+      setBusy(true, `Setting ${pin} ${nextOn ? 'ON' : 'OFF'}…`);
       try {
         const res = await apiCall(devUrl('/pin-test'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin, action: 'pulse', duration_ms: 1500 }),
+          body: JSON.stringify({ pin, action: nextOn ? 'on' : 'off' }),
         });
-        addLog(`GPIO ${pin} pulsed 1.5s (return: ${res.return_value})`, !res.ok);
+        pinStates[pin] = nextOn;
+        renderPinGrid();
+        addLog(`GPIO ${pin} → ${nextOn ? 'ON (steady HIGH)' : 'OFF'} (return: ${res.return_value})`, !res.ok);
       } catch (err) {
         addLog(`GPIO ${pin} error: ${err.message}`, true);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    allPinsOffBtn.addEventListener('click', async () => {
+      if (busy) return;
+      setBusy(true, 'Turning all pins off…');
+      try {
+        const res = await apiCall(devUrl('/pin-test'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: 'all', action: 'off' }),
+        });
+        for (const pin of PINS) pinStates[pin] = false;
+        renderPinGrid();
+        await loadStatus();
+        addLog(`All 20 GPIO pins turned OFF (return: ${res.return_value})`, !res.ok);
+      } catch (err) {
+        addLog(`All Pins Off error: ${err.message}`, true);
       } finally {
         setBusy(false);
       }
