@@ -1077,11 +1077,11 @@
         ],
       },
       copper_toner: {
-        subtitle: 'Copper Robotoner — 4-Bank Relay Control (D4–D7)',
-        banner: 'Copper Mode · Right Bank (D4/D5), Left Bank (D6/D7) & Far-End Short (D4 + D6)',
-        onLabel: 'Relay ON',
-        offLabel: 'Relay OFF',
-        channelPrefix: 'Relay Bank',
+        subtitle: 'Copper Robotoner — Dual-Coil Latching Relay Control (50ms Pulse)',
+        banner: 'Copper Mode · 2 Latching Relay Pairs (D4/D5 Right · D6/D7 Left · 0mA Hold)',
+        onLabel: 'Latch ON',
+        offLabel: 'Latch OFF',
+        channelPrefix: 'Latching Pair',
         pulseTitle: 'Tone Burst',
         pulses: [
           { ms: 200, label: '200ms' },
@@ -1251,10 +1251,8 @@
 
         const isCopper = kind === 'copper_toner';
         const copperMeta = {
-          1: { dot: 'red', head: 'Right Bank · D4', on: 'D4 Red ON', off: 'D4 Red OFF' },
-          2: { dot: 'green', head: 'Right Bank · D5', on: 'D5 Green ON', off: 'D5 Green OFF' },
-          3: { dot: 'red', head: 'Left Bank · D6', on: 'D6 Red ON', off: 'D6 Red OFF' },
-          4: { dot: 'green', head: 'Left Bank · D7', on: 'D7 Green ON', off: 'D7 Green OFF' },
+          1: { dot: 'red', head: 'Right Pair · D4 Set / D5 Unset', on: 'Latch ON (D4 Red)', off: 'Latch OFF (D5 Green)' },
+          2: { dot: 'red', head: 'Left Pair · D6 Set / D7 Unset', on: 'Latch ON (D6 Red)', off: 'Latch OFF (D7 Green)' },
         };
         const cm = isCopper ? copperMeta[relay.channel] : null;
         const leadDot = cm ? `<span class="lead-dot ${cm.dot}"></span>` : '';
@@ -1307,8 +1305,8 @@
 
       renderGps();
 
-      if (kind === 'copper_toner' && status.relays.length >= 3) {
-        const bothOn = status.relays[0].is_on && status.relays[2].is_on;
+      if (kind === 'copper_toner' && status.relays.length >= 2) {
+        const bothOn = status.relays[0].is_on && status.relays[1].is_on;
         const bothCard = document.createElement('div');
         bothCard.className = 'card' + (bothOn ? ' active' : '');
         const pulseButtons = cfg.pulses
@@ -1317,14 +1315,14 @@
         bothCard.innerHTML = `
           <div class="card-head">
             <div>
-              <div class="ch-label"><span class="lead-dot red"></span>Far-End Short · D4 + D6 (Red Banks)</div>
-              <div class="card-title">Short Line (Both Red Banks)</div>
+              <div class="ch-label"><span class="lead-dot red"></span>Both Latching Pairs · D4+D6 Set / D5+D7 Unset</div>
+              <div class="card-title">Latch Both Pairs</div>
             </div>
-            <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'SHORTED' : 'OPEN'}</span>
+            <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'LATCHED ON' : 'LATCHED OFF'}</span>
           </div>
           <div class="card-controls">
             <button type="button" class="${bothOn ? 'btn-active' : ''}" data-action="both-toggle" data-ch="both" data-next="${!bothOn}">
-              ${bothOn ? 'Short OFF' : 'Short ON'}
+              ${bothOn ? 'Latch Both OFF' : 'Latch Both ON'}
             </button>
             <div class="pulse-row">
               <span>${cfg.pulseTitle}</span>

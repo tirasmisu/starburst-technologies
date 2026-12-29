@@ -48,27 +48,25 @@ impl DeviceKind {
     pub fn channel_count(self) -> usize {
         match self {
             DeviceKind::FiberVfl => 3,
-            DeviceKind::CopperToner => 4,
+            DeviceKind::CopperToner => 2,
         }
     }
 }
 
-/// One of the relay channels connected to the Boron LTE (3 for Fiber VFL, 4 for Copper Robotoner).
+/// One of the relay channels connected to the Boron LTE (3 for Fiber VFL, 2 latching pairs for Copper Robotoner).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum RelayChannel {
     Relay1 = 1,
     Relay2 = 2,
     Relay3 = 3,
-    Relay4 = 4,
 }
 
 impl RelayChannel {
-    pub const ALL: [RelayChannel; 4] = [
+    pub const ALL: [RelayChannel; 3] = [
         RelayChannel::Relay1,
         RelayChannel::Relay2,
         RelayChannel::Relay3,
-        RelayChannel::Relay4,
     ];
 
     pub fn as_u8(self) -> u8 {
@@ -88,11 +86,13 @@ impl RelayChannel {
             (DeviceKind::FiberVfl, RelayChannel::Relay1) => "L1 — Fiber VFL Left (D0)",
             (DeviceKind::FiberVfl, RelayChannel::Relay2) => "L2 — Fiber VFL Middle (D1)",
             (DeviceKind::FiberVfl, RelayChannel::Relay3) => "L3 — Fiber VFL Right (D2)",
-            (DeviceKind::FiberVfl, RelayChannel::Relay4) => "L4 — Unused",
-            (DeviceKind::CopperToner, RelayChannel::Relay1) => "Right Bank — Red / Short (D4)",
-            (DeviceKind::CopperToner, RelayChannel::Relay2) => "Right Bank — Green (D5)",
-            (DeviceKind::CopperToner, RelayChannel::Relay3) => "Left Bank — Red (D6)",
-            (DeviceKind::CopperToner, RelayChannel::Relay4) => "Left Bank — Green (D7)",
+            (DeviceKind::CopperToner, RelayChannel::Relay1) => {
+                "Right Latching Pair (Set D4 / Unset D5)"
+            }
+            (DeviceKind::CopperToner, RelayChannel::Relay2) => {
+                "Left Latching Pair (Set D6 / Unset D7)"
+            }
+            (DeviceKind::CopperToner, RelayChannel::Relay3) => "Unused (CH3)",
         }
     }
 }
@@ -105,7 +105,6 @@ impl TryFrom<u8> for RelayChannel {
             1 => Ok(RelayChannel::Relay1),
             2 => Ok(RelayChannel::Relay2),
             3 => Ok(RelayChannel::Relay3),
-            4 => Ok(RelayChannel::Relay4),
             other => Err(CoreError::InvalidChannel(other)),
         }
     }

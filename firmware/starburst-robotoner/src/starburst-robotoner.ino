@@ -10,15 +10,16 @@ SYSTEM_THREAD(ENABLED);
 
 SerialLogHandler logHandler;
 
-// Verified Robotoner relay pinout (all active-HIGH, non-latching relays):
-//   CH1 = D4 (Right bank — Red / Short)
-//   CH2 = D5 (Right bank — Green)
-//   CH3 = D6 (Left bank — Red)
-//   CH4 = D7 (Left bank — Green)
-// NOTE: Do NOT use D7 as a status LED — it drives the Left bank Green relay!
-constexpr int NUM_RELAYS = 4;
-pin_t relayPins[NUM_RELAYS] = { D4, D5, D6, D7 };
-constexpr bool RELAY_ACTIVE_LOW = false;
+// Verified Robotoner hardware: 4x Adafruit Latching Mini Relay FeatherWings (NEC/KEM EE2-3TNU)
+// wired in 2 dual-coil latching pairs. ALWAYS pulse SET or UNSET HIGH for 50ms then return LOW!
+//   CH1 — Right Latching Pair (2 boards): SET = D4 (Red LED, latches ON), UNSET = D5 (Green LED, latches OFF)
+//   CH2 — Left Latching Pair  (2 boards): SET = D6 (Red LED, latches ON), UNSET = D7 (Green LED, latches OFF)
+// NOTE: Do NOT hold latching coils HIGH continuously (prevents heating & ~100-200mA drain).
+// NOTE: Do NOT use D7 as a status LED — it is the Left Pair UNSET coil!
+constexpr int NUM_BANKS = 2;
+constexpr pin_t SET_PINS[NUM_BANKS] = { D4, D6 };
+constexpr pin_t UNSET_PINS[NUM_BANKS] = { D5, D7 };
+constexpr uint32_t LATCH_PULSE_MS = 50;
 
 constexpr uint32_t MIN_PULSE_MS = 100;
 constexpr uint32_t MAX_PULSE_MS = 300000;
@@ -46,9 +47,13 @@ BleCharacteristic stateChar(
     serviceUuid
 );
 
-volatile bool relayStates[NUM_RELAYS] = { false, false, false, false };
-volatile bool pulseActive[NUM_RELAYS] = { false, false, false, false };
-volatile system_tick_t pulseEndMs[NUM_RELAYS] = { 0, 0, 0, 0 };
+volatile bool bankStates[NUM_BANKS] = { false, false };
+bool lastLatchedStates[NUM_BANKS] = { false, false };
+volatile bool pulseActive[NUM_BANKS] = { false, false };
+volatile system_tick_t pulseEndMs[NUM_BANKS] = { 0, 0 };
+bool coilActive[NUM_BANKS] = { false, false };
+pin_t coilPin[NUM_BANKS] = { D5, D7 };
+system_tick_t coilEndMs[NUM_BANKS] = { 0, 0 };
 
 bool bleReady = false;
 volatile bool bleStateDirty = false;
@@ -80,7 +85,7 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.6.0-starburst-robotoner";
+String fwVersion = "0.7.0-starburst-robotoner";
 
 void updateTelemetryJson() {
     char buf[280];
@@ -184,12 +189,26 @@ void sampleAnalogVoltages() {
     analogV = String(buf);
 }
 
-void applyRelayOutputs() {
+void startLatchPulse(int idx, bool on) {
+    // Always ensure both opposing coils are LOW before pulsing one.
+    digitalWrite(SET_PINS[idx], LOW);
+    digitalWrite(UNSET_PINS[idx], LOW);
+
+    pin_t target = on ? SET_PINS[idx] : UNSET_PINS[idx];
+    digitalWrite(target, HIGH);
+    coilPin[idx] = target;
+    coilEndMs[idx] = millis() + LATCH_PULSE_MS;
+    coilActive[idx] = true;
+    lastLatchedStates[idx] = on;
+}
+
+void applyRelayOutputs(bool forceLatch = false) {
     int mask = 0;
-    for (int i = 0; i < NUM_RELAYS; i++) {
-        bool on = relayStates[i];
-        int level = (on ^ RELAY_ACTIVE_LOW) ? HIGH : LOW;
-        digitalWrite(relayPins[i], level);
+    for (int i = 0; i < NUM_BANKS; i++) {
+        bool on = bankStates[i];
+        if (forceLatch || on != lastLatchedStates[i]) {
+            startLatchPulse(i, on);
+        }
         if (on) {
             mask |= (1 << i);
         }
@@ -225,11 +244,11 @@ int applyCommandCstr(const char* raw) {
 
     if (strcmp(buf, "all:off") == 0) {
         shakeTestActive = false;
-        for (int i = 0; i < NUM_RELAYS; i++) {
+        for (int i = 0; i < NUM_BANKS; i++) {
             pulseActive[i] = false;
-            relayStates[i] = false;
+            bankStates[i] = false;
         }
-        applyRelayOutputs();
+        applyRelayOutputs(true);
         return relayMask;
     }
 
@@ -254,67 +273,74 @@ int applyCommandCstr(const char* raw) {
 
     if (strncmp(buf, "both:", 5) == 0 || strncmp(buf, "short:", 6) == 0) {
         const char* action = (strncmp(buf, "both:", 5) == 0) ? (buf + 5) : (buf + 6);
+        bool force = false;
         if (strcmp(action, "on") == 0) {
             pulseActive[0] = false;
-            pulseActive[2] = false;
-            relayStates[0] = true;
-            relayStates[2] = true;
+            pulseActive[1] = false;
+            bankStates[0] = true;
+            bankStates[1] = true;
+            force = true;
         } else if (strcmp(action, "off") == 0) {
             pulseActive[0] = false;
-            pulseActive[2] = false;
-            relayStates[0] = false;
-            relayStates[2] = false;
+            pulseActive[1] = false;
+            bankStates[0] = false;
+            bankStates[1] = false;
+            force = true;
         } else if (strncmp(action, "pulse:", 6) == 0) {
             long ms = atol(action + 6);
             if (ms < static_cast<long>(MIN_PULSE_MS) || ms > static_cast<long>(MAX_PULSE_MS)) {
                 return -3;
             }
             system_tick_t endMs = millis() + static_cast<system_tick_t>(ms);
-            relayStates[0] = true;
-            relayStates[2] = true;
+            bankStates[0] = true;
+            bankStates[1] = true;
             pulseEndMs[0] = endMs;
-            pulseEndMs[2] = endMs;
+            pulseEndMs[1] = endMs;
             pulseActive[0] = true;
-            pulseActive[2] = true;
+            pulseActive[1] = true;
         } else {
             return -1;
         }
-        applyRelayOutputs();
+        applyRelayOutputs(force);
         return relayMask;
     }
 
     if (len < 4 || buf[1] != ':') {
         return -1;
     }
-    if (buf[0] < '1' || buf[0] > '4') {
+    if (buf[0] < '1' || buf[0] > '2') {
         return -2;
     }
 
     int idx = buf[0] - '1';
     const char* action = buf + 2;
+    bool force = false;
 
     if (strcmp(action, "on") == 0) {
         pulseActive[idx] = false;
-        relayStates[idx] = true;
+        bankStates[idx] = true;
+        force = true;
     } else if (strcmp(action, "off") == 0) {
         pulseActive[idx] = false;
-        relayStates[idx] = false;
+        bankStates[idx] = false;
+        force = true;
     } else if (strcmp(action, "toggle") == 0) {
         pulseActive[idx] = false;
-        relayStates[idx] = !relayStates[idx];
+        bankStates[idx] = !bankStates[idx];
+        force = true;
     } else if (strncmp(action, "pulse:", 6) == 0) {
         long ms = atol(action + 6);
         if (ms < static_cast<long>(MIN_PULSE_MS) || ms > static_cast<long>(MAX_PULSE_MS)) {
             return -3;
         }
-        relayStates[idx] = true;
+        bankStates[idx] = true;
         pulseEndMs[idx] = millis() + static_cast<system_tick_t>(ms);
         pulseActive[idx] = true;
     } else {
         return -1;
     }
 
-    applyRelayOutputs();
+    applyRelayOutputs(force);
     return relayMask;
 }
 
@@ -359,11 +385,13 @@ int handlePinTest(String cmd) {
             pinMode(ALL_TEST_PINS[i], OUTPUT);
             digitalWrite(ALL_TEST_PINS[i], LOW);
         }
-        for (int i = 0; i < NUM_RELAYS; i++) {
+        for (int i = 0; i < NUM_BANKS; i++) {
+            coilActive[i] = false;
             pulseActive[i] = false;
-            relayStates[i] = false;
+            bankStates[i] = false;
+            lastLatchedStates[i] = false;
         }
-        applyRelayOutputs();
+        applyRelayOutputs(false);
         return 0;
     }
 
@@ -430,10 +458,14 @@ void setup() {
     // Scan I2C before initializing loop.
     i2cDevices = scanI2cBus();
 
-    for (int i = 0; i < NUM_RELAYS; i++) {
-        pinMode(relayPins[i], OUTPUT);
+    for (int i = 0; i < NUM_BANKS; i++) {
+        pinMode(SET_PINS[i], OUTPUT);
+        pinMode(UNSET_PINS[i], OUTPUT);
+        digitalWrite(SET_PINS[i], LOW);
+        digitalWrite(UNSET_PINS[i], LOW);
     }
-    applyRelayOutputs();
+    // Pulse both latching pairs to OFF (UNSET) on boot, then return coils to LOW.
+    applyRelayOutputs(true);
     sampleAnalogVoltages();
 
     Particle.function("relay", handleRelayCommand);
@@ -497,16 +529,24 @@ void loop() {
         applyCommandCstr(localCmd);
     }
 
+    // End any active 50ms latching coil pulses promptly (0mA hold current).
+    for (int i = 0; i < NUM_BANKS; i++) {
+        if (coilActive[i] && static_cast<int32_t>(now - coilEndMs[i]) >= 0) {
+            digitalWrite(coilPin[i], LOW);
+            coilActive[i] = false;
+        }
+    }
+
     bool changed = false;
-    for (int i = 0; i < NUM_RELAYS; i++) {
+    for (int i = 0; i < NUM_BANKS; i++) {
         if (pulseActive[i] && static_cast<int32_t>(now - pulseEndMs[i]) >= 0) {
             pulseActive[i] = false;
-            relayStates[i] = false;
+            bankStates[i] = false;
             changed = true;
         }
     }
     if (changed) {
-        applyRelayOutputs();
+        applyRelayOutputs(false);
     }
 
     if (pinTestActive && static_cast<int32_t>(now - pinTestEndMs) >= 0) {

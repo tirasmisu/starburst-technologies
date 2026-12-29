@@ -44,12 +44,7 @@ pub fn encode_all_off() -> &'static str {
     "all:off"
 }
 
-/// Decode a 4-bit relay state bitmask returned by firmware (bit 0 = Relay 1 .. bit 3 = Relay 4).
-pub fn parse_relay_bitmask(mask: i64) -> [bool; 4] {
-    [
-        (mask & 0b0001) != 0,
-        (mask & 0b0010) != 0,
-        (mask & 0b0100) != 0,
-        (mask & 0b1000) != 0,
-    ]
+/// Decode a 3-bit relay state bitmask returned by firmware (bit 0 = Relay 1, bit 1 = Relay 2, bit 2 = Relay 3).
+pub fn parse_relay_bitmask(mask: i64) -> [bool; 3] {
+    [(mask & 0b001) != 0, (mask & 0b010) != 0, (mask & 0b100) != 0]
 }
