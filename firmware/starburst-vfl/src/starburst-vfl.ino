@@ -49,6 +49,7 @@ volatile system_tick_t pulseEndMs[3] = { 0, 0, 0 };
 
 bool bleReady = false;
 volatile bool bleStateDirty = false;
+volatile bool bleNeedsAdvertise = false;
 
 volatile bool bleCmdPending = false;
 char blePendingCmd[32] = { 0 };
@@ -74,7 +75,7 @@ int relayMask = 0;
 int uptimeSec = 0;
 unsigned long d0Glitches = 0;
 String resetReason = "unknown";
-String fwVersion = "0.11.0-starburst-vfl";
+String fwVersion = "0.12.0-starburst-vfl";
 
 void updateTelemetryJson() {
     char buf[200];
@@ -178,6 +179,10 @@ int applyCommandCstr(const char* raw) {
         return -1;
     }
 
+    if (strcmp(buf, "ping") == 0 || strcmp(buf, "ping:beep") == 0) {
+        return handlePing("");
+    }
+
     if (strcmp(buf, "all:off") == 0) {
         sweepActive = false;
         for (int i = 0; i < 3; i++) {
@@ -261,6 +266,29 @@ void onBleCommandReceived(const uint8_t* data, size_t len, const BlePeerDevice& 
     bleCmdPending = true;
 }
 
+void startBleAdvertising() {
+    BleAdvertisingData advData;
+    BleAdvertisingData scanRespData;
+    // Split 128-bit UUID (advData: 21B) and Local Name (scanRespData: 15B) so neither exceeds the 31-byte BLE limit.
+    advData.appendServiceUUID(serviceUuid);
+    scanRespData.appendLocalName("StarBurst-VFL");
+    BLE.setAdvertisingInterval(160); // 100 ms for fast iOS auto-reconnect
+    BLE.setAdvertisingTimeout(0);    // Never time out
+    BLE.advertise(&advData, &scanRespData);
+}
+
+void onBleConnected(const BlePeerDevice& peer, void* context) {
+    (void)peer;
+    (void)context;
+    bleStateDirty = true;
+}
+
+void onBleDisconnected(const BlePeerDevice& peer, void* context) {
+    (void)peer;
+    (void)context;
+    bleNeedsAdvertise = true;
+}
+
 void setup() {
     Serial.begin(115200);
     resetReason = formatResetReason(System.resetReason());
@@ -284,19 +312,20 @@ void setup() {
     Particle.variable("telemetry", telemetryJson);
 
     BLE.on();
+    BLE.setDeviceName("StarBurst-VFL");
+    BLE.onConnected(onBleConnected, nullptr);
+    BLE.onDisconnected(onBleDisconnected, nullptr);
     BLE.addCharacteristic(commandChar);
     BLE.addCharacteristic(stateChar);
 
     uint8_t initialMask = static_cast<uint8_t>(relayMask);
     stateChar.setValue(&initialMask, 1);
 
-    BleAdvertisingData advData;
-    advData.appendLocalName("StarBurst-VFL");
-    advData.appendServiceUUID(serviceUuid);
-    BLE.advertise(&advData);
+    startBleAdvertising();
 
     bleReady = true;
     bleStateDirty = false;
+    bleNeedsAdvertise = false;
 
     batteryPct = System.batteryCharge();
     batteryV = fuel.getVCell();
@@ -393,6 +422,10 @@ void loop() {
             Particle.connect();
         }
 
+        if (bleReady && !BLE.connected() && !BLE.advertising()) {
+            startBleAdvertising();
+        }
+
         Serial.printlnf("VFL up=%d rst=%s mask=%d wire=%d d0=%d glitch=%lu lte_en=%d cell=%d cloud=%d bat=%.1f%% %.2fV %s",
             uptimeSec, resetReason.c_str(), relayMask,
             Wire.isEnabled() ? 1 : 0, digitalRead(D0), d0Glitches,
@@ -428,6 +461,11 @@ void loop() {
     }
     if (changed) {
         applyRelayOutputs();
+    }
+
+    if (bleReady && bleNeedsAdvertise) {
+        bleNeedsAdvertise = false;
+        startBleAdvertising();
     }
 
     if (bleReady && bleStateDirty) {

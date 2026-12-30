@@ -61,6 +61,7 @@ volatile system_tick_t pulseEndMs[NUM_BANKS] = { 0, 0 };
 
 bool bleReady = false;
 volatile bool bleStateDirty = false;
+volatile bool bleNeedsAdvertise = false;
 volatile bool bleCmdPending = false;
 char blePendingCmd[32] = { 0 };
 
@@ -89,7 +90,7 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.10.0-starburst-robotoner";
+String fwVersion = "0.11.0-starburst-robotoner";
 
 // Long-range Copper Tone Generator (577 Hz 5km locator, 800/1000 Hz warble, 1004 Hz reference, custom 60-4000 Hz)
 enum ToneMode { TONE_OFF = 0, TONE_STEADY = 1, TONE_PULSED = 2, TONE_WARBLE = 3 };
@@ -285,6 +286,10 @@ int applyCommandCstr(const char* raw) {
 
     if (len == 0) {
         return -1;
+    }
+
+    if (strcmp(buf, "ping") == 0 || strcmp(buf, "ping:beep") == 0) {
+        return handlePing("");
     }
 
     if (strcmp(buf, "all:off") == 0) {
@@ -604,6 +609,29 @@ void onBleCommandReceived(const uint8_t* data, size_t len, const BlePeerDevice& 
     bleCmdPending = true;
 }
 
+void startBleAdvertising() {
+    BleAdvertisingData advData;
+    BleAdvertisingData scanRespData;
+    // Split 128-bit UUID (advData: 21B) and Local Name (scanRespData: 21B) so neither exceeds the 31-byte BLE limit.
+    advData.appendServiceUUID(serviceUuid);
+    scanRespData.appendLocalName("StarBurst-Robotoner");
+    BLE.setAdvertisingInterval(160); // 100 ms for fast iOS auto-reconnect
+    BLE.setAdvertisingTimeout(0);    // Never time out
+    BLE.advertise(&advData, &scanRespData);
+}
+
+void onBleConnected(const BlePeerDevice& peer, void* context) {
+    (void)peer;
+    (void)context;
+    bleStateDirty = true;
+}
+
+void onBleDisconnected(const BlePeerDevice& peer, void* context) {
+    (void)peer;
+    (void)context;
+    bleNeedsAdvertise = true;
+}
+
 void setup() {
     Serial.begin(115200);
     resetReason = formatResetReason(System.resetReason());
@@ -637,19 +665,20 @@ void setup() {
     Particle.variable("telemetry", telemetryJson);
 
     BLE.on();
+    BLE.setDeviceName("StarBurst-Robotoner");
+    BLE.onConnected(onBleConnected, nullptr);
+    BLE.onDisconnected(onBleDisconnected, nullptr);
     BLE.addCharacteristic(commandChar);
     BLE.addCharacteristic(stateChar);
 
     uint8_t initialMask = static_cast<uint8_t>(relayMask);
     stateChar.setValue(&initialMask, 1);
 
-    BleAdvertisingData advData;
-    advData.appendLocalName("StarBurst-Robotoner");
-    advData.appendServiceUUID(serviceUuid);
-    BLE.advertise(&advData);
+    startBleAdvertising();
 
     bleReady = true;
     bleStateDirty = false;
+    bleNeedsAdvertise = false;
 
     batteryPct = System.batteryCharge();
     batteryV = fuel.getVCell();
@@ -756,6 +785,11 @@ void loop() {
         }
     }
 
+    if (bleReady && bleNeedsAdvertise) {
+        bleNeedsAdvertise = false;
+        startBleAdvertising();
+    }
+
     if (bleReady && bleStateDirty) {
         bleStateDirty = false;
         uint8_t maskByte = static_cast<uint8_t>(relayMask);
@@ -810,6 +844,10 @@ void loop() {
             Serial.println("ROBO battery recovered -> enabling LTE");
             Cellular.on();
             Particle.connect();
+        }
+
+        if (bleReady && !BLE.connected() && !BLE.advertising()) {
+            startBleAdvertising();
         }
 
         Serial.printlnf("ROBO up=%d mask=%d i2c=%s cell=%d cloud=%d bat=%.1f%% %.2fV %s | %s",

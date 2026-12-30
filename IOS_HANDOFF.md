@@ -6,8 +6,8 @@ This repo powers **StarBurst Technologies** Fiber & Copper field-verification ha
 
 | Device Name | Device ID | Kind | Firmware | Channels / Role |
 | --- | --- | --- | --- | --- |
-| `Wireless_Multi-VFL` | `e00fce68b95a20483e95b3c8` | `fiber_vfl` | `firmware/starburst-vfl` (`0.11.0`) | 3 optical VFL lasers: `L1` (`D0`), `L2` (`D1`), `L3` (`D2`) |
-| `Robotoner` | `e00fce68bd5290907b5f1e39` | `copper_toner` | `firmware/starburst-robotoner` (`0.10.0`) | **Verified against Dad's schematic — 4 × Adafruit Latching Mini Relay FeatherWings (`NEC/KEM EE2-3TNU`)** wired in 2 dual-coil latching pairs: **Button 1 (`CH1`)** = **`Open / Not Open`** (Left 2 relays: `SET = D6`, `UNSET = D7`, routes Tone to clips), **Button 2 (`CH2`)** = **`Short / No Short`** (Right 2 relays: `SET = D4`, `UNSET = D5`, shorts alligator clips), **Button 3** = **`Analog Toner`** (`toner:on` / `toner:off` / `tone:*`: turns ON frequency on `D3`/`A3` AND automatically latches `Open` `D6` ON with `Short` `D5` OFF). Staggered 100 ms pulses (20 ms gap, 0 mA hold). `D7` is **NOT** a status LED. |
+| `Wireless_Multi-VFL` | `e00fce68b95a20483e95b3c8` | `fiber_vfl` | `firmware/starburst-vfl` (`0.12.0`) | 3 optical VFL lasers: `L1` (`D0`), `L2` (`D1`), `L3` (`D2`) |
+| `Robotoner` | `e00fce68bd5290907b5f1e39` | `copper_toner` | `firmware/starburst-robotoner` (`0.11.0`) | **Verified against Dad's schematic — 4 × Adafruit Latching Mini Relay FeatherWings (`NEC/KEM EE2-3TNU`)** wired in 2 dual-coil latching pairs: **Button 1 (`CH1`)** = **`Open / Not Open`** (Left 2 relays: `SET = D6`, `UNSET = D7`, routes Tone to clips), **Button 2 (`CH2`)** = **`Short / No Short`** (Right 2 relays: `SET = D4`, `UNSET = D5`, shorts alligator clips), **Button 3** = **`Analog Toner`** (`toner:on` / `toner:off` / `tone:*`: turns ON frequency on `D3`/`A3` AND automatically latches `Open` `D6` ON with `Short` `D5` OFF). Staggered 100 ms pulses (20 ms gap, 0 mA hold). `D7` is **NOT** a status LED. |
 
 > **Important Hardware Notes:**
 > - Particle Boron LTE has **LTE Cellular + BLE 5.0** (no Wi-Fi chip).
@@ -21,6 +21,8 @@ This repo powers **StarBurst Technologies** Fiber & Copper field-verification ha
 - **Command Characteristic (`WRITE` / `WRITE_WO_RSP`):** `6e400002-7b4d-4d5a-9c5f-2d3f4a5b6c70`
 - **State Bitmask Characteristic (`READ` / `NOTIFY`):** `6e400003-7b4d-4d5a-9c5f-2d3f4a5b6c70`
 - **BLE Local Names:** `StarBurst-VFL` (Fiber), `StarBurst-Robotoner` (Copper)
+- **BLE Advertising & Auto-Reconnect:** Both firmwares split `advData` (128-bit Service UUID only, 21 bytes) and `scanRespData` (Local Name only) so neither exceeds the 31-byte legacy BLE limit; both set `setAdvertisingInterval(160)` (100 ms), `setAdvertisingTimeout(0)` (never expire), push `relayMask` on connect, and immediately re-advertise on disconnect (plus a `loop()` watchdog guard) so iOS `StarBurstBLEManager` auto-connects whenever in range.
+- **BLE `ping`:** Both firmwares accept `ping` / `ping:beep` over BLE in addition to `Particle.function("ping", ...)`.
 
 Commands accepted by both `Particle.function("relay", ...)` and BLE GATT writes:
 - `1:on` / `1:off` / `1:toggle` / `1:pulse:<ms>` (same for `2`, and `3` on Fiber)
