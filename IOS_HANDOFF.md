@@ -7,7 +7,7 @@ This repo powers **StarBurst Technologies** Fiber & Copper field-verification ha
 | Device Name | Device ID | Kind | Firmware | Channels / Role |
 | --- | --- | --- | --- | --- |
 | `Wireless_Multi-VFL` | `e00fce68b95a20483e95b3c8` | `fiber_vfl` | `firmware/starburst-vfl` (`0.11.0`) | 3 optical VFL lasers: `L1` (`D0`), `L2` (`D1`), `L3` (`D2`) |
-| `Robotoner` | `e00fce68bd5290907b5f1e39` | `copper_toner` | `firmware/starburst-robotoner` (`0.9.0`) | **4 × Adafruit Latching Mini Relay FeatherWings (`NEC/KEM EE2-3TNU`)** wired in 2 dual-coil latching pairs: `CH1` = **Red Lead** (Right Pair: `SET = D4`, `UNSET = D5`), `CH2` = **Black Lead** (Left Pair: `SET = D6`, `UNSET = D7`). **Staggered 100 ms pulses (one bank at a time, 20 ms settle gap, 0 mA hold current)**; supports `invert:1` / `invert:2` polarity swap. `D7` is **NOT** a status LED. Includes Boron tone generator (`D3`/`A3`, `577 Hz` 5 km locator, `800/1000 Hz` warble, `1004 Hz`, custom `60–4000 Hz`). |
+| `Robotoner` | `e00fce68bd5290907b5f1e39` | `copper_toner` | `firmware/starburst-robotoner` (`0.10.0`) | **Verified against Dad's schematic — 4 × Adafruit Latching Mini Relay FeatherWings (`NEC/KEM EE2-3TNU`)** wired in 2 dual-coil latching pairs: **Button 1 (`CH1`)** = **`Open / Not Open`** (Left 2 relays: `SET = D6`, `UNSET = D7`, routes Tone to clips), **Button 2 (`CH2`)** = **`Short / No Short`** (Right 2 relays: `SET = D4`, `UNSET = D5`, shorts alligator clips), **Button 3** = **`Analog Toner`** (`toner:on` / `toner:off` / `tone:*`: turns ON frequency on `D3`/`A3` AND automatically latches `Open` `D6` ON with `Short` `D5` OFF). Staggered 100 ms pulses (20 ms gap, 0 mA hold). `D7` is **NOT** a status LED. |
 
 > **Important Hardware Notes:**
 > - Particle Boron LTE has **LTE Cellular + BLE 5.0** (no Wi-Fi chip).
@@ -29,6 +29,7 @@ Commands accepted by both `Particle.function("relay", ...)` and BLE GATT writes:
 - `sweep:3000` / `sweep:off` (Fiber `L1 → L2 → L3` auto-sweep)
 - `invert:1` / `invert:2` (Swap SET/UNSET coil polarity for Red CH1 or Black CH2 latching pair)
 - `shake:on` / `shake:off` (Copper 100 Hz intermittent-fault glitch counter)
+- `toner:on` / `toner:off` (Analog Toner button: starts frequency + latches `Open` `D6` with `Short` `D5` off; `toner:off` stops frequency + unlatches `Open` `D7`)
 - `tone:577` / `tone:577p` / `tone:warble` / `tone:1004` / `tone:hz:<60-4000>` / `tone:pin:d3|a3` / `tone:off` (Copper long-range Boron tone generator)
 
 Single-packet JSON `Particle.variable("telemetry", ...)`:

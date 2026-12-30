@@ -87,10 +87,10 @@ impl RelayChannel {
             (DeviceKind::FiberVfl, RelayChannel::Relay2) => "L2 — Fiber VFL Middle (D1)",
             (DeviceKind::FiberVfl, RelayChannel::Relay3) => "L3 — Fiber VFL Right (D2)",
             (DeviceKind::CopperToner, RelayChannel::Relay1) => {
-                "Red Lead — Right Latching Pair (D4/D5)"
+                "Open / Not Open (Left Pair · D6/D7)"
             }
             (DeviceKind::CopperToner, RelayChannel::Relay2) => {
-                "Black Lead — Left Latching Pair (D6/D7)"
+                "Short / No Short (Right Pair · D4/D5)"
             }
             (DeviceKind::CopperToner, RelayChannel::Relay3) => "Unused (CH3)",
         }

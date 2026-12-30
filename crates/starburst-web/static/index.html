@@ -508,11 +508,6 @@
       </div>
     </div>
 
-    <div id="roboModeTabs" class="calc-tabs" style="display:none;margin-bottom:14px;">
-      <button id="roboTabOpens" type="button" class="calc-tab active">Opens</button>
-      <button id="roboTabShort" type="button" class="calc-tab">Short</button>
-    </div>
-
     <div id="relayGrid" class="grid"></div>
 
     <section id="copperCalcPanel" class="panel" style="display:none;">
@@ -745,30 +740,6 @@
       </div>
       <div id="historyList" class="history-list">
         <div style="font-size:0.78rem;color:var(--muted);">No saved tickets yet. Click <strong>Save Ticket Locally</strong> to record a snapshot on this device.</div>
-      </div>
-    </section>
-
-    <section id="tonePanel" class="panel" style="display:none;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-        <h2 style="margin:0;">Copper Tone Generator (5 km Long-Range)</h2>
-        <span id="toneBadge" class="badge">Tone: OFF</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-        <span style="font-size:0.78rem;color:var(--muted);font-weight:600;">Output Pin:</span>
-        <button id="tonePinD3" type="button" data-tone-cmd="tone:pin:d3" style="padding:5px 10px;font-size:0.78rem;">D3 (Default)</button>
-        <button id="tonePinA3" type="button" data-tone-cmd="tone:pin:a3" style="padding:5px 10px;font-size:0.78rem;">A3</button>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-        <button type="button" data-tone-cmd="tone:577" data-tone-mode="577">577 Hz Steady (5 km)</button>
-        <button type="button" data-tone-cmd="tone:577p" data-tone-mode="577p">577 Hz Pulsed</button>
-        <button type="button" data-tone-cmd="tone:warble" data-tone-mode="warble">800/1000 Hz Warble</button>
-        <button type="button" data-tone-cmd="tone:1004" data-tone-mode="1004">1004 Hz Test</button>
-        <button type="button" class="btn-danger" data-tone-cmd="tone:off" data-tone-mode="off">Tone OFF</button>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <label for="toneCustomHz" style="font-size:0.78rem;color:var(--muted);font-weight:600;">Custom Hz (60–4000):</label>
-        <input id="toneCustomHz" type="number" min="60" max="4000" step="1" value="577" style="width:100px;background:#0f1622;border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 8px;font-size:0.84rem;" />
-        <button id="toneCustomBtn" type="button" style="padding:6px 12px;font-size:0.8rem;">Start Custom Hz</button>
       </div>
     </section>
 
@@ -1133,12 +1104,12 @@
         ],
       },
       copper_toner: {
-        subtitle: 'Copper Robotoner — Dual-Coil Latching Relay Control (50ms Pulse)',
-        banner: 'Copper Mode · Red Lead (Right D4/D5), Black Lead (Left D6/D7) & Far-End Short (0mA Hold)',
-        onLabel: 'Latch ON',
-        offLabel: 'Latch OFF',
-        channelPrefix: 'Latching Pair',
-        pulseTitle: 'Tone Burst',
+        subtitle: 'Copper Robotoner — Open, Short & Analog Toner',
+        banner: 'Copper Mode · Open/Not Open (D6/D7), Short/No Short (D4/D5) & Analog Toner (0mA Hold)',
+        onLabel: 'ON',
+        offLabel: 'OFF',
+        channelPrefix: 'Copper Control',
+        pulseTitle: 'Timed Pulse',
         pulses: [
           { ms: 200, label: '200ms' },
           { ms: 2000, label: '2s' },
@@ -1311,28 +1282,6 @@
       sweepBtn.style.display = kind === 'fiber_vfl' ? '' : 'none';
       fiberCalcPanel.style.display = kind === 'fiber_vfl' ? '' : 'none';
       copperCalcPanel.style.display = kind === 'copper_toner' ? '' : 'none';
-      const tonePanelEl = document.getElementById('tonePanel');
-      if (tonePanelEl) {
-        tonePanelEl.style.display = kind === 'copper_toner' ? '' : 'none';
-        if (kind === 'copper_toner') {
-          const tm = (status.copper && status.copper.tone_mode) || 'off';
-          const tp = (status.copper && status.copper.tone_pin) || 'd3';
-          const toneBadgeEl = document.getElementById('toneBadge');
-          if (toneBadgeEl) {
-            toneBadgeEl.className = 'badge ' + (tm !== 'off' ? 'live' : '');
-            const label = tm === 'off' ? 'OFF' : (tm === 'warble' ? '800/1000 Hz Warble' : (tm === '577p' ? '577 Hz Pulsed' : `${tm} Hz`));
-            toneBadgeEl.textContent = `Tone: ${label} · ${tp.toUpperCase()}`;
-          }
-          const d3Btn = document.getElementById('tonePinD3');
-          const a3Btn = document.getElementById('tonePinA3');
-          if (d3Btn) d3Btn.className = tp === 'd3' ? 'btn-active' : '';
-          if (a3Btn) a3Btn.className = tp === 'a3' ? 'btn-active' : '';
-          for (const b of tonePanelEl.querySelectorAll('button[data-tone-mode]')) {
-            if (b.dataset.toneMode === 'off') continue;
-            b.classList.toggle('btn-active', b.dataset.toneMode === tm);
-          }
-        }
-      }
       if (hasCopper || hasPinFn) {
         copperPanel.style.display = '';
         const av = status.copper && status.copper.analog_v;
@@ -1360,107 +1309,108 @@
 
       const now = Date.now();
       relayGrid.innerHTML = '';
-      if (roboModeTabs) {
-        roboModeTabs.style.display = kind === 'copper_toner' ? '' : 'none';
-      }
 
-      if (kind !== 'copper_toner' || roboTab === 'opens') {
-        for (const relay of status.relays) {
-          const card = document.createElement('div');
-          card.className = 'card' + (relay.is_on ? ' active' : '');
-          const endMs = pulseEnds[relay.channel];
-          const remainingMs = endMs ? Math.max(0, endMs - now) : 0;
-          const pulseText = remainingMs > 0 ? ` · ${Math.ceil(remainingMs / 1000)}s` : '';
+      for (const relay of status.relays) {
+        const card = document.createElement('div');
+        card.className = 'card' + (relay.is_on ? ' active' : '');
+        const endMs = pulseEnds[relay.channel];
+        const remainingMs = endMs ? Math.max(0, endMs - now) : 0;
+        const pulseText = remainingMs > 0 ? ` · ${Math.ceil(remainingMs / 1000)}s` : '';
 
-          const isCopper = kind === 'copper_toner';
-          const copperMeta = {
-            1: { dot: 'red', head: 'Red Lead (Right Pair) · D4 Set / D5 Unset', on: 'Open Red', off: 'Close Red (Not Open)' },
-            2: { dot: 'black', head: 'Black Lead (Left Pair) · D6 Set / D7 Unset', on: 'Open Black', off: 'Close Black (Not Open)' },
-          };
-          const cm = isCopper ? copperMeta[relay.channel] : null;
-          const leadDot = cm ? `<span class="lead-dot ${cm.dot}"></span>` : '';
-          const headText = cm ? cm.head : `${cfg.channelPrefix} ${relay.channel}`;
-          const btnOn = cm ? cm.on : cfg.onLabel;
-          const btnOff = cm ? cm.off : cfg.offLabel;
-          const pillLabel = isCopper ? (relay.is_on ? 'OPENED' : 'NOT OPEN') : (relay.is_on ? 'ON' : 'OFF');
-          const invertBtnHtml = (isCopper && relay.channel === 2)
-            ? `<button type="button" data-action="invert-bank" data-ch="2" style="padding:5px 10px;font-size:0.75rem;border-radius:8px;">Swap D6↔D7 Polarity</button>`
-            : '';
+        const isCopper = kind === 'copper_toner';
+        const copperMeta = {
+          1: { dot: 'green', head: 'Button 1 · Left Pair (D6/D7)', on: 'Open', off: 'Not Open', pillOn: 'OPEN', pillOff: 'NOT OPEN' },
+          2: { dot: 'red', head: 'Button 2 · Right Pair (D4/D5)', on: 'Short', off: 'No Short', pillOn: 'SHORTED', pillOff: 'NO SHORT' },
+        };
+        const cm = isCopper ? copperMeta[relay.channel] : null;
+        const leadDot = cm ? `<span class="lead-dot ${cm.dot}"></span>` : '';
+        const headText = cm ? cm.head : `${cfg.channelPrefix} ${relay.channel}`;
+        const btnOn = cm ? cm.on : cfg.onLabel;
+        const btnOff = cm ? cm.off : cfg.offLabel;
+        const pillLabel = cm ? (relay.is_on ? cm.pillOn : cm.pillOff) : (relay.is_on ? 'ON' : 'OFF');
 
-          const pulseButtons = cfg.pulses
-            .map(p => `<button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="${p.ms}">${p.label}</button>`)
-            .join('');
-
-          const palette = isCopper ? COPPER_COLORS : FIBER_COLORS;
-          const savedTag = loadTag(status.device_id, relay.channel);
-          const activeColor = palette.find(c => c.id === savedTag.color);
-          const swatchesHtml = palette
-            .map(c => `<button type="button" class="swatch-btn ${savedTag.color === c.id ? 'selected' : ''}" data-action="tag-color" data-ch="${relay.channel}" data-color="${c.id}"><span class="wire-swatch" style="background:${c.css}"></span>${c.name}</button>`)
-            .join('');
-          const currentTagHtml = activeColor
-            ? `<span class="wire-swatch" style="background:${activeColor.css}"></span>${activeColor.name}`
-            : 'No color tag';
-
-          card.innerHTML = `
-            <div class="card-head">
-              <div>
-                <div class="ch-label">${leadDot}${headText}</div>
-                <div class="card-title">${relay.label}</div>
-              </div>
-              <span class="state-pill ${relay.is_on ? 'on' : ''}">${pillLabel}${pulseText}</span>
-            </div>
-            <div class="card-controls">
-              <button type="button" class="${relay.is_on ? 'btn-active' : ''}" data-action="toggle" data-ch="${relay.channel}" data-next="${!relay.is_on}">
-                ${relay.is_on ? btnOff : btnOn}
-              </button>
-              ${invertBtnHtml}
-              <div class="pulse-row">
-                <span>${cfg.pulseTitle}</span>
-                ${pulseButtons}
-              </div>
-              <div class="tag-row">
-                <div class="tag-head">
-                  <span class="tag-current">${currentTagHtml}</span>
-                  ${(savedTag.color || savedTag.note) ? `<button type="button" data-action="tag-clear" data-ch="${relay.channel}" style="padding:2px 7px;font-size:0.68rem;border-radius:6px;">Clear</button>` : ''}
-                </div>
-                <div class="swatch-grid">${swatchesHtml}</div>
-                <input class="tag-note" type="text" placeholder="Temporary tag (e.g. Pair 42 · SAI-114)" value="${(savedTag.note || '').replace(/"/g, '&quot;')}" data-ch="${relay.channel}" />
-              </div>
-            </div>
-          `;
-          relayGrid.appendChild(card);
-        }
-      }
-
-      renderGps();
-
-      if (kind === 'copper_toner' && roboTab === 'short' && status.relays.length >= 2) {
-        const bothOn = status.relays[0].is_on && status.relays[1].is_on;
-        const bothCard = document.createElement('div');
-        bothCard.className = 'card' + (bothOn ? ' active' : '');
         const pulseButtons = cfg.pulses
-          .map(p => `<button type="button" data-action="both-pulse" data-ch="both" data-ms="${p.ms}">${p.label}</button>`)
+          .map(p => `<button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="${p.ms}">${p.label}</button>`)
           .join('');
-        bothCard.innerHTML = `
+
+        const palette = isCopper ? COPPER_COLORS : FIBER_COLORS;
+        const savedTag = loadTag(status.device_id, relay.channel);
+        const activeColor = palette.find(c => c.id === savedTag.color);
+        const swatchesHtml = palette
+          .map(c => `<button type="button" class="swatch-btn ${savedTag.color === c.id ? 'selected' : ''}" data-action="tag-color" data-ch="${relay.channel}" data-color="${c.id}"><span class="wire-swatch" style="background:${c.css}"></span>${c.name}</button>`)
+          .join('');
+        const currentTagHtml = activeColor
+          ? `<span class="wire-swatch" style="background:${activeColor.css}"></span>${activeColor.name}`
+          : 'No color tag';
+
+        card.innerHTML = `
           <div class="card-head">
             <div>
-              <div class="ch-label"><span class="lead-dot both"></span>Far-End Short · Red + Black (D4+D6 / D5+D7)</div>
-              <div class="card-title">Short Line (Red ↔ Black)</div>
+              <div class="ch-label">${leadDot}${headText}</div>
+              <div class="card-title">${relay.label}</div>
             </div>
-            <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'SHORTED' : 'NOT SHORTED'}</span>
+            <span class="state-pill ${relay.is_on ? 'on' : ''}">${pillLabel}${pulseText}</span>
           </div>
           <div class="card-controls">
-            <button type="button" class="${bothOn ? 'btn-active' : ''}" data-action="both-toggle" data-ch="both" data-next="${!bothOn}">
-              ${bothOn ? 'Short OFF' : 'Short ON'}
+            <button type="button" class="${relay.is_on ? 'btn-active' : ''}" data-action="toggle" data-ch="${relay.channel}" data-next="${!relay.is_on}">
+              ${relay.is_on ? btnOff : btnOn}
             </button>
             <div class="pulse-row">
               <span>${cfg.pulseTitle}</span>
               ${pulseButtons}
             </div>
+            <div class="tag-row">
+              <div class="tag-head">
+                <span class="tag-current">${currentTagHtml}</span>
+                ${(savedTag.color || savedTag.note) ? `<button type="button" data-action="tag-clear" data-ch="${relay.channel}" style="padding:2px 7px;font-size:0.68rem;border-radius:6px;">Clear</button>` : ''}
+              </div>
+              <div class="swatch-grid">${swatchesHtml}</div>
+              <input class="tag-note" type="text" placeholder="Temporary tag (e.g. Pair 42 · SAI-114)" value="${(savedTag.note || '').replace(/"/g, '&quot;')}" data-ch="${relay.channel}" />
+            </div>
           </div>
         `;
-        relayGrid.appendChild(bothCard);
+        relayGrid.appendChild(card);
       }
+
+      if (kind === 'copper_toner') {
+        const tm = (status.copper && status.copper.tone_mode) || 'off';
+        const tp = (status.copper && status.copper.tone_pin) || 'd3';
+        const tonerOn = tm !== 'off';
+        const tmLabel = tm === 'off' ? 'OFF' : (tm === 'warble' ? 'WARBLE' : (tm === '577p' ? '577P' : `${tm} Hz`));
+        const tonerCard = document.createElement('div');
+        tonerCard.className = 'card' + (tonerOn ? ' active' : '');
+        tonerCard.innerHTML = `
+          <div class="card-head">
+            <div>
+              <div class="ch-label"><span class="lead-dot both"></span>Button 3 · Analog Toner (${tp.toUpperCase()})</div>
+              <div class="card-title">Toner + Auto-Latch Open</div>
+            </div>
+            <span class="state-pill ${tonerOn ? 'on' : ''}">${tonerOn ? tmLabel : 'OFF'}</span>
+          </div>
+          <div class="card-controls">
+            <button type="button" class="${tonerOn ? 'btn-active' : ''}" data-tone-cmd="${tonerOn ? 'toner:off' : 'toner:on'}">
+              ${tonerOn ? 'Toner OFF (Unlatch Open)' : 'Toner ON (577 Hz + Open)'}
+            </button>
+            <div class="pulse-row">
+              <span>Freq</span>
+              <button type="button" class="${tm === '577' ? 'btn-active' : ''}" data-tone-cmd="tone:577">577 Hz</button>
+              <button type="button" class="${tm === '577p' ? 'btn-active' : ''}" data-tone-cmd="tone:577p">577p</button>
+              <button type="button" class="${tm === 'warble' ? 'btn-active' : ''}" data-tone-cmd="tone:warble">Warble</button>
+              <button type="button" class="${tm === '1004' ? 'btn-active' : ''}" data-tone-cmd="tone:1004">1004</button>
+            </div>
+            <div class="pulse-row">
+              <span>Pin</span>
+              <button type="button" class="${tp === 'd3' ? 'btn-active' : ''}" data-tone-cmd="tone:pin:d3">D3</button>
+              <button type="button" class="${tp === 'a3' ? 'btn-active' : ''}" data-tone-cmd="tone:pin:a3">A3</button>
+              <input id="tonerHzInline" type="number" min="60" max="4000" step="1" value="577" style="width:74px;background:#0f1622;border:1px solid var(--border);border-radius:6px;color:var(--text);padding:4px 6px;font-size:0.76rem;" />
+              <button type="button" data-action="tone-custom">Set Hz</button>
+            </div>
+          </div>
+        `;
+        relayGrid.appendChild(tonerCard);
+      }
+
+      renderGps();
     }
 
     async function apiCall(path, options) {
@@ -1515,6 +1465,20 @@
     relayGrid.addEventListener('click', async (ev) => {
       const btn = ev.target.closest('button');
       if (!btn) return;
+      if (btn.dataset.toneCmd) {
+        sendToneCmd(btn.dataset.toneCmd);
+        return;
+      }
+      if (btn.dataset.action === 'tone-custom') {
+        const inp = document.getElementById('tonerHzInline');
+        const hz = Math.round(Number(inp ? inp.value : 577));
+        if (!Number.isFinite(hz) || hz < 60 || hz > 4000) {
+          addLog('Custom tone must be between 60 and 4000 Hz', true);
+          return;
+        }
+        sendToneCmd(`tone:hz:${hz}`);
+        return;
+      }
       const ch = btn.dataset.ch;
       if (btn.dataset.action === 'tag-color' && lastStatus) {
         const tag = loadTag(lastStatus.device_id, ch);

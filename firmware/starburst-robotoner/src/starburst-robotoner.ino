@@ -10,15 +10,15 @@ SYSTEM_THREAD(ENABLED);
 
 SerialLogHandler logHandler;
 
-// Verified Robotoner hardware: 4x Adafruit Latching Mini Relay FeatherWings (NEC/KEM EE2-3TNU)
-// wired in 2 dual-coil latching pairs. ALWAYS pulse SET or UNSET HIGH for 50ms then return LOW!
-//   CH1 — Right Latching Pair (2 boards): SET = D4 (Red LED, latches ON), UNSET = D5 (Green LED, latches OFF)
-//   CH2 — Left Latching Pair  (2 boards): SET = D6 (Red LED, latches ON), UNSET = D7 (Green LED, latches OFF)
+// Verified Robotoner hardware per Dad's schematic: 4x Adafruit Latching Mini Relay FeatherWings
+// (NEC/KEM EE2-3TNU) wired in 2 dual-coil latching pairs. ALWAYS pulse SET or UNSET HIGH for 100ms then LOW!
+//   CH1 (idx 0) = Open / Not Open   (Left 2 boards):  SET = D6, UNSET = D7 (routes Tone from D3/A3 to clips)
+//   CH2 (idx 1) = Short / No Short  (Right 2 boards): SET = D4, UNSET = D5 (shorts alligator clips)
 // NOTE: Do NOT hold latching coils HIGH continuously (prevents heating & ~100-200mA drain).
-// NOTE: Do NOT use D7 as a status LED — it is the Left Pair UNSET coil!
+// NOTE: Do NOT use D7 as a status LED — it is the Open Pair UNSET coil!
 constexpr int NUM_BANKS = 2;
-constexpr pin_t SET_PINS[NUM_BANKS] = { D4, D6 };
-constexpr pin_t UNSET_PINS[NUM_BANKS] = { D5, D7 };
+constexpr pin_t SET_PINS[NUM_BANKS] = { D6, D4 };
+constexpr pin_t UNSET_PINS[NUM_BANKS] = { D7, D5 };
 constexpr uint32_t LATCH_PULSE_MS = 100;
 
 constexpr uint32_t MIN_PULSE_MS = 100;
@@ -89,7 +89,7 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.9.0-starburst-robotoner";
+String fwVersion = "0.10.0-starburst-robotoner";
 
 // Long-range Copper Tone Generator (577 Hz 5km locator, 800/1000 Hz warble, 1004 Hz reference, custom 60-4000 Hz)
 enum ToneMode { TONE_OFF = 0, TONE_STEADY = 1, TONE_PULSED = 2, TONE_WARBLE = 3 };
@@ -116,13 +116,21 @@ void updateTelemetryJson() {
     telemetryJson = String(buf);
 }
 
-void stopTone() {
+void applyRelayOutputs(bool forceLatch);
+
+void stopTone(bool unlatchOpen = true) {
     noTone(tonePin);
     pinMode(tonePin, OUTPUT);
     digitalWrite(tonePin, LOW);
     toneMode = TONE_OFF;
     toneLabel = "off";
-    updateTelemetryJson();
+    if (unlatchOpen) {
+        pulseActive[0] = false;
+        bankStates[0] = false;
+        applyRelayOutputs(true);
+    } else {
+        updateTelemetryJson();
+    }
 }
 
 void startTone(ToneMode mode, uint32_t hz, const char* label) {
@@ -132,8 +140,13 @@ void startTone(ToneMode mode, uint32_t hz, const char* label) {
     toneLabel = String(label);
     toneStepHigh = true;
     lastToneStepMs = millis();
+    // Dad's schematic interlock: ensure Short (CH2) is OFF and latch Open (CH1) ON before outputting tone.
+    pulseActive[0] = false;
+    pulseActive[1] = false;
+    bankStates[1] = false;
+    bankStates[0] = true;
+    applyRelayOutputs(true);
     tone(tonePin, (mode == TONE_WARBLE) ? 800 : hz, 0);
-    updateTelemetryJson();
 }
 
 int handlePing(String arg) {
@@ -276,7 +289,7 @@ int applyCommandCstr(const char* raw) {
 
     if (strcmp(buf, "all:off") == 0) {
         shakeTestActive = false;
-        stopTone();
+        stopTone(false);
         for (int i = 0; i < NUM_BANKS; i++) {
             pulseActive[i] = false;
             bankStates[i] = false;
@@ -285,10 +298,23 @@ int applyCommandCstr(const char* raw) {
         return relayMask;
     }
 
+    if (strcmp(buf, "toner:on") == 0) {
+        uint32_t hz = (toneFreqHz >= 60 && toneFreqHz <= 4000) ? toneFreqHz : 577;
+        char hzLabel[12];
+        snprintf(hzLabel, sizeof(hzLabel), "%lu", static_cast<unsigned long>(hz));
+        startTone(TONE_STEADY, hz, hzLabel);
+        return static_cast<int>(hz);
+    }
+
+    if (strcmp(buf, "toner:off") == 0) {
+        stopTone(true);
+        return 0;
+    }
+
     if (strncmp(buf, "tone:", 5) == 0) {
         const char* tcmd = buf + 5;
         if (strcmp(tcmd, "off") == 0) {
-            stopTone();
+            stopTone(true);
             return 0;
         } else if (strcmp(tcmd, "577") == 0) {
             startTone(TONE_STEADY, 577, "577");
@@ -366,8 +392,36 @@ int applyCommandCstr(const char* raw) {
         return static_cast<int>(glitchCount);
     }
 
-    if (strncmp(buf, "both:", 5) == 0 || strncmp(buf, "short:", 6) == 0) {
-        const char* action = (strncmp(buf, "both:", 5) == 0) ? (buf + 5) : (buf + 6);
+    if (strncmp(buf, "short:", 6) == 0) {
+        const char* action = buf + 6;
+        bool force = false;
+        if (strcmp(action, "on") == 0) {
+            if (toneMode != TONE_OFF) stopTone(false);
+            pulseActive[1] = false;
+            bankStates[1] = true;
+            force = true;
+        } else if (strcmp(action, "off") == 0) {
+            pulseActive[1] = false;
+            bankStates[1] = false;
+            force = true;
+        } else if (strncmp(action, "pulse:", 6) == 0) {
+            long ms = atol(action + 6);
+            if (ms < static_cast<long>(MIN_PULSE_MS) || ms > static_cast<long>(MAX_PULSE_MS)) {
+                return -3;
+            }
+            if (toneMode != TONE_OFF) stopTone(false);
+            bankStates[1] = true;
+            pulseEndMs[1] = millis() + static_cast<system_tick_t>(ms);
+            pulseActive[1] = true;
+        } else {
+            return -1;
+        }
+        applyRelayOutputs(force);
+        return relayMask;
+    }
+
+    if (strncmp(buf, "both:", 5) == 0) {
+        const char* action = buf + 5;
         bool force = false;
         if (strcmp(action, "on") == 0) {
             pulseActive[0] = false;
@@ -412,6 +466,7 @@ int applyCommandCstr(const char* raw) {
     bool force = false;
 
     if (strcmp(action, "on") == 0) {
+        if (idx == 1 && toneMode != TONE_OFF) stopTone(false);
         pulseActive[idx] = false;
         bankStates[idx] = true;
         force = true;
@@ -422,12 +477,14 @@ int applyCommandCstr(const char* raw) {
     } else if (strcmp(action, "toggle") == 0) {
         pulseActive[idx] = false;
         bankStates[idx] = !bankStates[idx];
+        if (idx == 1 && bankStates[1] && toneMode != TONE_OFF) stopTone(false);
         force = true;
     } else if (strncmp(action, "pulse:", 6) == 0) {
         long ms = atol(action + 6);
         if (ms < static_cast<long>(MIN_PULSE_MS) || ms > static_cast<long>(MAX_PULSE_MS)) {
             return -3;
         }
+        if (idx == 1 && toneMode != TONE_OFF) stopTone(false);
         bankStates[idx] = true;
         pulseEndMs[idx] = millis() + static_cast<system_tick_t>(ms);
         pulseActive[idx] = true;
