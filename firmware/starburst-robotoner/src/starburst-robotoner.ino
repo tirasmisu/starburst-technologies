@@ -85,17 +85,51 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.7.0-starburst-robotoner";
+String fwVersion = "0.8.0-starburst-robotoner";
+
+// Long-range Copper Tone Generator (577 Hz 5km locator, 800/1000 Hz warble, 1004 Hz reference, custom 60-4000 Hz)
+enum ToneMode { TONE_OFF = 0, TONE_STEADY = 1, TONE_PULSED = 2, TONE_WARBLE = 3 };
+ToneMode toneMode = TONE_OFF;
+pin_t tonePin = D3;
+uint32_t toneFreqHz = 577;
+bool toneStepHigh = true;
+system_tick_t lastToneStepMs = 0;
+String toneLabel = "off";
+
+const char* tonePinName() {
+    return (tonePin == A3) ? "a3" : "d3";
+}
 
 void updateTelemetryJson() {
-    char buf[280];
+    char buf[340];
     snprintf(buf, sizeof(buf),
-        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\",\"rs\":%.0f,\"rq\":%.0f,\"gc\":%lu,\"i2c\":\"%s\",\"av\":\"%s\"}",
+        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\",\"rs\":%.0f,\"rq\":%.0f,\"gc\":%lu,\"i2c\":\"%s\",\"av\":\"%s\",\"tn\":\"%s\",\"tp\":\"%s\"}",
         relayMask, uptimeSec, resetReason.c_str(),
         batteryPct, batteryV, batteryState.c_str(), powerSource.c_str(),
         cellStrength, cellQuality, glitchCount,
-        i2cDevices.c_str(), analogV.c_str());
+        i2cDevices.c_str(), analogV.c_str(),
+        toneLabel.c_str(), tonePinName());
     telemetryJson = String(buf);
+}
+
+void stopTone() {
+    noTone(tonePin);
+    pinMode(tonePin, OUTPUT);
+    digitalWrite(tonePin, LOW);
+    toneMode = TONE_OFF;
+    toneLabel = "off";
+    updateTelemetryJson();
+}
+
+void startTone(ToneMode mode, uint32_t hz, const char* label) {
+    noTone(tonePin);
+    toneMode = mode;
+    toneFreqHz = hz;
+    toneLabel = String(label);
+    toneStepHigh = true;
+    lastToneStepMs = millis();
+    tone(tonePin, (mode == TONE_WARBLE) ? 800 : hz, 0);
+    updateTelemetryJson();
 }
 
 int handlePing(String arg) {
@@ -177,13 +211,14 @@ String scanI2cBus() {
 }
 
 void sampleAnalogVoltages() {
+    double a3v = (toneMode != TONE_OFF && tonePin == A3) ? 0.0 : (analogRead(A3) * 3.3 / 4095.0);
     char buf[96];
     snprintf(buf, sizeof(buf),
         "A0=%.2f A1=%.2f A2=%.2f A3=%.2f A4=%.2f A5=%.2f",
         analogRead(A0) * 3.3 / 4095.0,
         analogRead(A1) * 3.3 / 4095.0,
         analogRead(A2) * 3.3 / 4095.0,
-        analogRead(A3) * 3.3 / 4095.0,
+        a3v,
         analogRead(A4) * 3.3 / 4095.0,
         analogRead(A5) * 3.3 / 4095.0);
     analogV = String(buf);
@@ -244,12 +279,61 @@ int applyCommandCstr(const char* raw) {
 
     if (strcmp(buf, "all:off") == 0) {
         shakeTestActive = false;
+        stopTone();
         for (int i = 0; i < NUM_BANKS; i++) {
             pulseActive[i] = false;
             bankStates[i] = false;
         }
         applyRelayOutputs(true);
         return relayMask;
+    }
+
+    if (strncmp(buf, "tone:", 5) == 0) {
+        const char* tcmd = buf + 5;
+        if (strcmp(tcmd, "off") == 0) {
+            stopTone();
+            return 0;
+        } else if (strcmp(tcmd, "577") == 0) {
+            startTone(TONE_STEADY, 577, "577");
+            return 577;
+        } else if (strcmp(tcmd, "577p") == 0) {
+            startTone(TONE_PULSED, 577, "577p");
+            return 577;
+        } else if (strcmp(tcmd, "warble") == 0) {
+            startTone(TONE_WARBLE, 800, "warble");
+            return 800;
+        } else if (strcmp(tcmd, "1004") == 0) {
+            startTone(TONE_STEADY, 1004, "1004");
+            return 1004;
+        } else if (strcmp(tcmd, "pin:d3") == 0) {
+            pin_t oldPin = tonePin;
+            noTone(oldPin);
+            tonePin = D3;
+            if (toneMode != TONE_OFF) {
+                tone(tonePin, (toneMode == TONE_WARBLE) ? (toneStepHigh ? 800 : 1000) : toneFreqHz, 0);
+            }
+            updateTelemetryJson();
+            return 3;
+        } else if (strcmp(tcmd, "pin:a3") == 0) {
+            pin_t oldPin = tonePin;
+            noTone(oldPin);
+            tonePin = A3;
+            if (toneMode != TONE_OFF) {
+                tone(tonePin, (toneMode == TONE_WARBLE) ? (toneStepHigh ? 800 : 1000) : toneFreqHz, 0);
+            }
+            updateTelemetryJson();
+            return 13;
+        } else if (strncmp(tcmd, "hz:", 3) == 0) {
+            long hz = atol(tcmd + 3);
+            if (hz < 60 || hz > 4000) {
+                return -3;
+            }
+            char hzLabel[12];
+            snprintf(hzLabel, sizeof(hzLabel), "%ld", hz);
+            startTone(TONE_STEADY, static_cast<uint32_t>(hz), hzLabel);
+            return static_cast<int>(hz);
+        }
+        return -1;
     }
 
     if (strcmp(buf, "shake:on") == 0) {
@@ -554,12 +638,30 @@ void loop() {
         pinTestActive = false;
     }
 
+    // Non-blocking cadence updater for pulsed 577 Hz and 800/1000 Hz warble tones.
+    if (toneMode == TONE_PULSED && (now - lastToneStepMs) >= 250) {
+        lastToneStepMs = now;
+        toneStepHigh = !toneStepHigh;
+        if (toneStepHigh) {
+            tone(tonePin, toneFreqHz, 0);
+        } else {
+            noTone(tonePin);
+        }
+    } else if (toneMode == TONE_WARBLE && (now - lastToneStepMs) >= 200) {
+        lastToneStepMs = now;
+        toneStepHigh = !toneStepHigh;
+        tone(tonePin, toneStepHigh ? 800 : 1000, 0);
+    }
+
     // ~100 Hz intermittent-fault / shake-test watcher (catches momentary dropouts > ~0.35V).
     static system_tick_t lastShakeMs = 0;
     if (shakeTestActive && (now - lastShakeMs) >= 10) {
         lastShakeMs = now;
         constexpr pin_t SENSE_PINS[6] = { A0, A1, A2, A3, A4, A5 };
         for (int i = 0; i < 6; i++) {
+            if (SENSE_PINS[i] == A3 && toneMode != TONE_OFF && tonePin == A3) {
+                continue;
+            }
             int sample = analogRead(SENSE_PINS[i]);
             int diff = sample - lastSenseAdc[i];
             if (diff < 0) diff = -diff;

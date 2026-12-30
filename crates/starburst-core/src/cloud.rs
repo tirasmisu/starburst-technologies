@@ -101,6 +101,8 @@ struct TelemetryPacket {
     gc: Option<u64>,
     i2c: Option<String>,
     av: Option<String>,
+    tn: Option<String>,
+    tp: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -329,6 +331,8 @@ impl RelayController {
                 i2c_devices: Some("none".to_string()),
                 analog_v: Some("A0=0.01 A1=0.00 A2=0.00 A3=0.00 A4=0.00 A5=0.00".to_string()),
                 glitch_count: Some(0),
+                tone_mode: Some("off".to_string()),
+                tone_pin: Some("d3".to_string()),
             })
         } else {
             None
@@ -406,11 +410,18 @@ impl RelayController {
                                 *self.last_signal.write().await = Some(s.clone());
                                 signal = Some(s);
                             }
-                            if pkt.i2c.is_some() || pkt.av.is_some() || pkt.gc.is_some() {
+                            if pkt.i2c.is_some()
+                                || pkt.av.is_some()
+                                || pkt.gc.is_some()
+                                || pkt.tn.is_some()
+                                || pkt.tp.is_some()
+                            {
                                 let c = CopperTelemetry {
                                     i2c_devices: pkt.i2c,
                                     analog_v: pkt.av,
                                     glitch_count: pkt.gc,
+                                    tone_mode: pkt.tn,
+                                    tone_pin: pkt.tp,
                                 };
                                 *self.last_copper.write().await = Some(c.clone());
                                 copper = Some(c);
@@ -498,6 +509,8 @@ impl RelayController {
                             i2c_devices: i2c_res.and_then(|v| v.as_str().map(str::to_string)),
                             analog_v: analog_res.and_then(|v| v.as_str().map(str::to_string)),
                             glitch_count: None,
+                            tone_mode: None,
+                            tone_pin: None,
                         };
                         *self.last_copper.write().await = Some(c.clone());
                         copper = Some(c);

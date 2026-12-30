@@ -177,6 +177,8 @@ pub struct CopperTelemetry {
     pub i2c_devices: Option<String>,
     pub analog_v: Option<String>,
     pub glitch_count: Option<u64>,
+    pub tone_mode: Option<String>,
+    pub tone_pin: Option<String>,
 }
 
 /// Cellular LTE signal strength & quality reported by `Cellular.RSSI()`.

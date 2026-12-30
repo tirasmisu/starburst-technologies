@@ -716,6 +716,30 @@
       </div>
     </section>
 
+    <section id="tonePanel" class="panel" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <h2 style="margin:0;">Copper Tone Generator (5 km Long-Range)</h2>
+        <span id="toneBadge" class="badge">Tone: OFF</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <span style="font-size:0.78rem;color:var(--muted);font-weight:600;">Output Pin:</span>
+        <button id="tonePinD3" type="button" data-tone-cmd="tone:pin:d3" style="padding:5px 10px;font-size:0.78rem;">D3 (Default)</button>
+        <button id="tonePinA3" type="button" data-tone-cmd="tone:pin:a3" style="padding:5px 10px;font-size:0.78rem;">A3</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <button type="button" data-tone-cmd="tone:577" data-tone-mode="577">577 Hz Steady (5 km)</button>
+        <button type="button" data-tone-cmd="tone:577p" data-tone-mode="577p">577 Hz Pulsed</button>
+        <button type="button" data-tone-cmd="tone:warble" data-tone-mode="warble">800/1000 Hz Warble</button>
+        <button type="button" data-tone-cmd="tone:1004" data-tone-mode="1004">1004 Hz Test</button>
+        <button type="button" class="btn-danger" data-tone-cmd="tone:off" data-tone-mode="off">Tone OFF</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <label for="toneCustomHz" style="font-size:0.78rem;color:var(--muted);font-weight:600;">Custom Hz (60–4000):</label>
+        <input id="toneCustomHz" type="number" min="60" max="4000" step="1" value="577" style="width:100px;background:#0f1622;border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 8px;font-size:0.84rem;" />
+        <button id="toneCustomBtn" type="button" style="padding:6px 12px;font-size:0.8rem;">Start Custom Hz</button>
+      </div>
+    </section>
+
     <section id="copperPanel" class="panel" style="display:none;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
         <h2 style="margin:0;">Copper Wire Diagnostics &amp; Voltage Sense</h2>
@@ -1215,6 +1239,28 @@
       sweepBtn.style.display = kind === 'fiber_vfl' ? '' : 'none';
       fiberCalcPanel.style.display = kind === 'fiber_vfl' ? '' : 'none';
       copperCalcPanel.style.display = kind === 'copper_toner' ? '' : 'none';
+      const tonePanelEl = document.getElementById('tonePanel');
+      if (tonePanelEl) {
+        tonePanelEl.style.display = kind === 'copper_toner' ? '' : 'none';
+        if (kind === 'copper_toner') {
+          const tm = (status.copper && status.copper.tone_mode) || 'off';
+          const tp = (status.copper && status.copper.tone_pin) || 'd3';
+          const toneBadgeEl = document.getElementById('toneBadge');
+          if (toneBadgeEl) {
+            toneBadgeEl.className = 'badge ' + (tm !== 'off' ? 'live' : '');
+            const label = tm === 'off' ? 'OFF' : (tm === 'warble' ? '800/1000 Hz Warble' : (tm === '577p' ? '577 Hz Pulsed' : `${tm} Hz`));
+            toneBadgeEl.textContent = `Tone: ${label} · ${tp.toUpperCase()}`;
+          }
+          const d3Btn = document.getElementById('tonePinD3');
+          const a3Btn = document.getElementById('tonePinA3');
+          if (d3Btn) d3Btn.className = tp === 'd3' ? 'btn-active' : '';
+          if (a3Btn) a3Btn.className = tp === 'a3' ? 'btn-active' : '';
+          for (const b of tonePanelEl.querySelectorAll('button[data-tone-mode]')) {
+            if (b.dataset.toneMode === 'off') continue;
+            b.classList.toggle('btn-active', b.dataset.toneMode === tm);
+          }
+        }
+      }
       if (hasCopper || hasPinFn) {
         copperPanel.style.display = '';
         const av = status.copper && status.copper.analog_v;
@@ -1912,6 +1958,46 @@
       renderQueue();
       addLog('Cleared offline command queue');
     });
+
+    const tonePanel = document.getElementById('tonePanel');
+    const toneCustomHz = document.getElementById('toneCustomHz');
+    const toneCustomBtn = document.getElementById('toneCustomBtn');
+
+    async function sendToneCmd(cmd) {
+      if (busy) return;
+      setBusy(true, `Sending ${cmd}…`);
+      try {
+        await apiCall(devUrl('/command'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cmd }),
+        });
+        addLog(`Tone command sent: ${cmd}`);
+        await loadStatus();
+      } catch (err) {
+        addLog(`Tone error: ${err.message}`, true);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    if (tonePanel) {
+      tonePanel.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('button[data-tone-cmd]');
+        if (!btn) return;
+        sendToneCmd(btn.dataset.toneCmd);
+      });
+    }
+    if (toneCustomBtn) {
+      toneCustomBtn.addEventListener('click', () => {
+        const hz = Math.round(Number(toneCustomHz.value));
+        if (!Number.isFinite(hz) || hz < 60 || hz > 4000) {
+          addLog('Custom tone must be between 60 and 4000 Hz', true);
+          return;
+        }
+        sendToneCmd(`tone:hz:${hz}`);
+      });
+    }
 
     renderQueue();
     renderHistory();

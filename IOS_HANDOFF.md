@@ -7,7 +7,7 @@ This repo powers **StarBurst Technologies** Fiber & Copper field-verification ha
 | Device Name | Device ID | Kind | Firmware | Channels / Role |
 | --- | --- | --- | --- | --- |
 | `Wireless_Multi-VFL` | `e00fce68b95a20483e95b3c8` | `fiber_vfl` | `firmware/starburst-vfl` (`0.11.0`) | 3 optical VFL lasers: `L1` (`D0`), `L2` (`D1`), `L3` (`D2`) |
-| `Robotoner` | `e00fce68bd5290907b5f1e39` | `copper_toner` | `firmware/starburst-robotoner` (`0.7.0`) | **4 × Adafruit Latching Mini Relay FeatherWings (`NEC/KEM EE2-3TNU`)** wired in 2 dual-coil latching pairs: `CH1` = **Red Lead** (Right Pair: `SET = D4`, `UNSET = D5`), `CH2` = **Black Lead** (Left Pair: `SET = D6`, `UNSET = D7`). **50 ms pulses only (0 mA hold current)** — never hold coils HIGH. `D7` is **NOT** a status LED. |
+| `Robotoner` | `e00fce68bd5290907b5f1e39` | `copper_toner` | `firmware/starburst-robotoner` (`0.8.0`) | **4 × Adafruit Latching Mini Relay FeatherWings (`NEC/KEM EE2-3TNU`)** wired in 2 dual-coil latching pairs: `CH1` = **Red Lead** (Right Pair: `SET = D4`, `UNSET = D5`), `CH2` = **Black Lead** (Left Pair: `SET = D6`, `UNSET = D7`). **50 ms pulses only (0 mA hold current)** — never hold coils HIGH. `D7` is **NOT** a status LED. Includes Boron tone generator (`D3`/`A3`, `577 Hz` 5 km locator, `800/1000 Hz` warble, `1004 Hz`, custom `60–4000 Hz`). |
 
 > **Important Hardware Notes:**
 > - Particle Boron LTE has **LTE Cellular + BLE 5.0** (no Wi-Fi chip).
@@ -28,10 +28,11 @@ Commands accepted by both `Particle.function("relay", ...)` and BLE GATT writes:
 - `all:off`
 - `sweep:3000` / `sweep:off` (Fiber `L1 → L2 → L3` auto-sweep)
 - `shake:on` / `shake:off` (Copper 100 Hz intermittent-fault glitch counter)
+- `tone:577` / `tone:577p` / `tone:warble` / `tone:1004` / `tone:hz:<60-4000>` / `tone:pin:d3|a3` / `tone:off` (Copper long-range Boron tone generator)
 
 Single-packet JSON `Particle.variable("telemetry", ...)`:
 ```json
-{"m":0,"up":120,"rr":"dfu","bp":96.1,"bv":4.09,"bs":"charging","ps":"usb_host","rs":78,"rq":84,"gc":0,"i2c":"none","av":"A0=0.20 A1=0.21 ..."}
+{"m":0,"up":120,"rr":"dfu","bp":96.1,"bv":4.09,"bs":"charging","ps":"usb_host","rs":78,"rq":84,"gc":0,"i2c":"none","av":"A0=0.20 A1=0.21 ...","tn":"off","tp":"d3"}
 ```
 
 ## Rust Core → Swift (UniFFI)
