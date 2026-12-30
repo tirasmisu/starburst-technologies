@@ -2,14 +2,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
 
-/// Hardware Device ID for the Fiber `Wireless_Multi-VFL` Boron LTE board.
-pub const DEFAULT_BORON_DEVICE_ID: &str = "e00fce68b95a20483e95b3c8";
+/// Placeholder Device ID for the Fiber VFL Boron LTE board (override via `PARTICLE_DEVICE_ID`).
+pub const DEFAULT_BORON_DEVICE_ID: &str = "000000000000000000000001";
 
-/// Hardware Device ID for the Copper `Robotoner` Boron LTE board.
-pub const DEFAULT_COPPER_DEVICE_ID: &str = "e00fce68bd5290907b5f1e39";
+/// Placeholder Device ID for the Copper Robotoner Boron LTE board (override via `PARTICLE_DEVICE_ID`).
+pub const DEFAULT_COPPER_DEVICE_ID: &str = "000000000000000000000002";
 
-/// Particle Product ID for `Starburst Multi-VFL`.
-pub const DEFAULT_PRODUCT_ID: u32 = 18492;
+/// Placeholder Particle Product ID (override via `PARTICLE_PRODUCT_ID`, use `0` for personal `/v1/devices`).
+pub const DEFAULT_PRODUCT_ID: u32 = 10000;
 
 /// Minimum allowed optical-trace pulse duration (milliseconds).
 pub const MIN_PULSE_MS: u32 = 100;
@@ -188,7 +188,7 @@ pub struct SignalInfo {
     pub quality_pct: Option<f64>,
 }
 
-/// Full system status returned to CLI, Web, and future iOS clients.
+/// Full system status returned to CLI and Web clients.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SystemStatus {
     pub device_id: String,

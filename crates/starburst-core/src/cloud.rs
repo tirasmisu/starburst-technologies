@@ -51,7 +51,7 @@ impl ParticleCloudConfig {
     }
 }
 
-/// Async REST client for the Particle Cloud API (uses `rustls-tls` for iOS portability).
+/// Async REST client for the Particle Cloud API (uses `rustls-tls`, no OpenSSL dependency).
 #[derive(Debug, Clone)]
 pub struct ParticleCloudClient {
     config: ParticleCloudConfig,

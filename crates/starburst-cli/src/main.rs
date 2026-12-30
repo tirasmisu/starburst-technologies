@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use starburst_core::{
     ParticleCloudClient, ParticleCloudConfig, RelayChannel, RelayController, SystemStatus,
-    DEFAULT_BORON_DEVICE_ID, DEFAULT_PRODUCT_ID,
+    DEFAULT_BORON_DEVICE_ID, DEFAULT_COPPER_DEVICE_ID, DEFAULT_PRODUCT_ID,
 };
 
 #[derive(Debug, Parser)]
@@ -80,8 +80,8 @@ async fn main() {
     if let Commands::Devices = cli.command {
         if cli.mock {
             println!("Mock devices:");
-            println!("  [online ] e00fce68b95a20483e95b3c8  Wireless_Multi-VFL  (fn: relay)");
-            println!("  [online ] e00fce68bd5290907b5f1e39  Robotoner           (fn: relay, pin)");
+            println!("  [online ] {DEFAULT_BORON_DEVICE_ID}  Wireless_Multi-VFL  (fn: relay)");
+            println!("  [online ] {DEFAULT_COPPER_DEVICE_ID}  Robotoner           (fn: relay, pin)");
             return;
         }
         let token = cli.token.unwrap_or_else(|| {

@@ -615,7 +615,7 @@ void startBleAdvertising() {
     // Split 128-bit UUID (advData: 21B) and Local Name (scanRespData: 21B) so neither exceeds the 31-byte BLE limit.
     advData.appendServiceUUID(serviceUuid);
     scanRespData.appendLocalName("StarBurst-Robotoner");
-    BLE.setAdvertisingInterval(160); // 100 ms for fast iOS auto-reconnect
+    BLE.setAdvertisingInterval(160); // 100 ms for fast BLE auto-reconnect
     BLE.setAdvertisingTimeout(0);    // Never time out
     BLE.advertise(&advData, &scanRespData);
 }

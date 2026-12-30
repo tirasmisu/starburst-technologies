@@ -1,12 +1,7 @@
 //! StarBurst Technologies Core Library
 //!
-//! iOS / SwiftUI Integration Notes (see `IOS_HANDOFF.md` for full spec):
-//! - Bridge via UniFFI targeting `aarch64-apple-ios` (`rustls-tls` avoids OpenSSL).
-//! - Hands-Free Control: expose `RelayController` actions via Swift `AppIntents` (Siri voice commands).
-//! - BLE Proximity & Speaker: onboard Boron RGB LED is enclosed inside the box; use BLE RSSI
-//!   proximity + `Particle.function("ping", "beep")` once the external piezo speaker is wired.
-//! - Ticket History: keep strictly on-device (`SwiftData` / `UserDefaults`), never on a server.
-//! - No auto-shutoff: intentionally omitted per hardware owner preference for now.
+//! Pure Rust core library for controlling fiber and copper verification relays
+//! over Particle Cloud LTE and BLE GATT (uses `rustls-tls`, no OpenSSL dependency).
 
 pub mod cloud;
 pub mod copper;
