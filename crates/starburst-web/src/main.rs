@@ -188,6 +188,7 @@ async fn main() {
         .route("/api/copper/murray-loop", post(copper_murray_loop))
         .route("/api/copper/unbalance", post(copper_unbalance))
         .route("/api/copper/line-health", post(copper_line_health))
+        .route("/api/copper/insulation", post(copper_insulation))
         .route("/api/fiber/sheath-convert", post(fiber_sheath_convert))
         // Backwards-compatible single-device routes
         .route("/api/status", get(get_status))
@@ -403,6 +404,12 @@ async fn copper_line_health(
     Json(body): Json<starburst_core::LineHealthRequest>,
 ) -> Result<Json<starburst_core::LineHealthResult>, ApiError> {
     Ok(Json(starburst_core::calculate_line_health(&body)?))
+}
+
+async fn copper_insulation(
+    Json(body): Json<starburst_core::InsulationResistanceRequest>,
+) -> Result<Json<starburst_core::InsulationResistanceResult>, ApiError> {
+    Ok(Json(starburst_core::calculate_insulation_resistance(&body)?))
 }
 
 async fn fiber_sheath_convert(

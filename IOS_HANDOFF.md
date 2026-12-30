@@ -7,7 +7,7 @@ This repo powers **StarBurst Technologies** Fiber & Copper field-verification ha
 | Device Name | Device ID | Kind | Firmware | Channels / Role |
 | --- | --- | --- | --- | --- |
 | `Wireless_Multi-VFL` | `e00fce68b95a20483e95b3c8` | `fiber_vfl` | `firmware/starburst-vfl` (`0.11.0`) | 3 optical VFL lasers: `L1` (`D0`), `L2` (`D1`), `L3` (`D2`) |
-| `Robotoner` | `e00fce68bd5290907b5f1e39` | `copper_toner` | `firmware/starburst-robotoner` (`0.8.0`) | **4 × Adafruit Latching Mini Relay FeatherWings (`NEC/KEM EE2-3TNU`)** wired in 2 dual-coil latching pairs: `CH1` = **Red Lead** (Right Pair: `SET = D4`, `UNSET = D5`), `CH2` = **Black Lead** (Left Pair: `SET = D6`, `UNSET = D7`). **50 ms pulses only (0 mA hold current)** — never hold coils HIGH. `D7` is **NOT** a status LED. Includes Boron tone generator (`D3`/`A3`, `577 Hz` 5 km locator, `800/1000 Hz` warble, `1004 Hz`, custom `60–4000 Hz`). |
+| `Robotoner` | `e00fce68bd5290907b5f1e39` | `copper_toner` | `firmware/starburst-robotoner` (`0.9.0`) | **4 × Adafruit Latching Mini Relay FeatherWings (`NEC/KEM EE2-3TNU`)** wired in 2 dual-coil latching pairs: `CH1` = **Red Lead** (Right Pair: `SET = D4`, `UNSET = D5`), `CH2` = **Black Lead** (Left Pair: `SET = D6`, `UNSET = D7`). **Staggered 100 ms pulses (one bank at a time, 20 ms settle gap, 0 mA hold current)**; supports `invert:1` / `invert:2` polarity swap. `D7` is **NOT** a status LED. Includes Boron tone generator (`D3`/`A3`, `577 Hz` 5 km locator, `800/1000 Hz` warble, `1004 Hz`, custom `60–4000 Hz`). |
 
 > **Important Hardware Notes:**
 > - Particle Boron LTE has **LTE Cellular + BLE 5.0** (no Wi-Fi chip).
@@ -27,6 +27,7 @@ Commands accepted by both `Particle.function("relay", ...)` and BLE GATT writes:
 - `both:on` / `both:off` / `both:pulse:<ms>` (also accepts `short:` — latches both pairs ON `D4+D6` or OFF `D5+D7` with 50 ms pulses)
 - `all:off`
 - `sweep:3000` / `sweep:off` (Fiber `L1 → L2 → L3` auto-sweep)
+- `invert:1` / `invert:2` (Swap SET/UNSET coil polarity for Red CH1 or Black CH2 latching pair)
 - `shake:on` / `shake:off` (Copper 100 Hz intermittent-fault glitch counter)
 - `tone:577` / `tone:577p` / `tone:warble` / `tone:1004` / `tone:hz:<60-4000>` / `tone:pin:d3|a3` / `tone:off` (Copper long-range Boron tone generator)
 
@@ -61,6 +62,6 @@ Single-packet JSON `Particle.variable("telemetry", ...)`:
 9. **Temporary Wire/Fiber Color Tags:**
    - Cat 6 / 25-pair split-color tags for Copper Red/Black leads and TIA-598 12-color strand tags for Fiber L1–L3, stored locally on device with 1-tap Clear.
 10. **Copper Tools (Copper Mode Only):**
-    - Loop Short (`Ω` + Far-End Short), Open Break (`nF` capacitance), Mixed-Gauge stacked segments, **Murray Loop** wet-splice fault locator (`calculate_murray_loop`), **Red vs. Black Resistance Unbalance %** (`calculate_unbalance`), **AT&T Loop Current & VDSL2/ADSL2+ Line Health** (`calculate_line_health`), live Foreign-Voltage warning before shorting, and 100 Hz Shake-Test glitch counter.
+    - Loop Short (`Ω` + Far-End Short), Open Break (`nF` capacitance), Mixed-Gauge stacked segments, **Murray Loop** wet-splice fault locator (`calculate_murray_loop`), **Red vs. Black Resistance Unbalance %** (`calculate_unbalance`), **AT&T Loop Current & VDSL2/ADSL2+ Line Health** (`calculate_line_health` incl. `17 MHz` loss & `vdsl_status`), **Insulation Resistance (`T–G`, `R–G`, `T–R`)** (`calculate_insulation_resistance`), **Metric Unit Selectors** (`OhmUnit`: `mΩ`, `Ω`, `kΩ`, `MΩ` and `pF`/`nF`/`µF`), **Opens** (`NOT OPEN` / `OPENED`) vs **Short** (`NOT SHORTED` / `SHORTED`) tabs, live Foreign-Voltage warning before shorting, and 100 Hz Shake-Test glitch counter.
 11. **Fiber Tools (Fiber Mode Only):**
     - **Optical ↔ Sheath Footage Converter** (`calculate_fiber_sheath` with 1%–3% helix factor, default 2.0%).

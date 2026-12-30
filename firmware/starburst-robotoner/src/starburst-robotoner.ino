@@ -19,7 +19,7 @@ SerialLogHandler logHandler;
 constexpr int NUM_BANKS = 2;
 constexpr pin_t SET_PINS[NUM_BANKS] = { D4, D6 };
 constexpr pin_t UNSET_PINS[NUM_BANKS] = { D5, D7 };
-constexpr uint32_t LATCH_PULSE_MS = 50;
+constexpr uint32_t LATCH_PULSE_MS = 100;
 
 constexpr uint32_t MIN_PULSE_MS = 100;
 constexpr uint32_t MAX_PULSE_MS = 300000;
@@ -49,11 +49,15 @@ BleCharacteristic stateChar(
 
 volatile bool bankStates[NUM_BANKS] = { false, false };
 bool lastLatchedStates[NUM_BANKS] = { false, false };
+bool invertBank[NUM_BANKS] = { false, false };
+bool latchQueued[NUM_BANKS] = { false, false };
+bool latchTarget[NUM_BANKS] = { false, false };
+int activeCoilBank = -1;
+pin_t activeCoilPin = D5;
+system_tick_t activeCoilEndMs = 0;
+system_tick_t nextLatchAllowedMs = 0;
 volatile bool pulseActive[NUM_BANKS] = { false, false };
 volatile system_tick_t pulseEndMs[NUM_BANKS] = { 0, 0 };
-bool coilActive[NUM_BANKS] = { false, false };
-pin_t coilPin[NUM_BANKS] = { D5, D7 };
-system_tick_t coilEndMs[NUM_BANKS] = { 0, 0 };
 
 bool bleReady = false;
 volatile bool bleStateDirty = false;
@@ -85,7 +89,7 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.8.0-starburst-robotoner";
+String fwVersion = "0.9.0-starburst-robotoner";
 
 // Long-range Copper Tone Generator (577 Hz 5km locator, 800/1000 Hz warble, 1004 Hz reference, custom 60-4000 Hz)
 enum ToneMode { TONE_OFF = 0, TONE_STEADY = 1, TONE_PULSED = 2, TONE_WARBLE = 3 };
@@ -224,16 +228,9 @@ void sampleAnalogVoltages() {
     analogV = String(buf);
 }
 
-void startLatchPulse(int idx, bool on) {
-    // Always ensure both opposing coils are LOW before pulsing one.
-    digitalWrite(SET_PINS[idx], LOW);
-    digitalWrite(UNSET_PINS[idx], LOW);
-
-    pin_t target = on ? SET_PINS[idx] : UNSET_PINS[idx];
-    digitalWrite(target, HIGH);
-    coilPin[idx] = target;
-    coilEndMs[idx] = millis() + LATCH_PULSE_MS;
-    coilActive[idx] = true;
+void queueLatch(int idx, bool on) {
+    latchQueued[idx] = true;
+    latchTarget[idx] = on;
     lastLatchedStates[idx] = on;
 }
 
@@ -242,7 +239,7 @@ void applyRelayOutputs(bool forceLatch = false) {
     for (int i = 0; i < NUM_BANKS; i++) {
         bool on = bankStates[i];
         if (forceLatch || on != lastLatchedStates[i]) {
-            startLatchPulse(i, on);
+            queueLatch(i, on);
         }
         if (on) {
             mask |= (1 << i);
@@ -334,6 +331,20 @@ int applyCommandCstr(const char* raw) {
             return static_cast<int>(hz);
         }
         return -1;
+    }
+
+    if (strcmp(buf, "invert:1") == 0) {
+        invertBank[0] = !invertBank[0];
+        queueLatch(0, bankStates[0]);
+        updateTelemetryJson();
+        return invertBank[0] ? 1 : 0;
+    }
+
+    if (strcmp(buf, "invert:2") == 0) {
+        invertBank[1] = !invertBank[1];
+        queueLatch(1, bankStates[1]);
+        updateTelemetryJson();
+        return invertBank[1] ? 1 : 0;
     }
 
     if (strcmp(buf, "shake:on") == 0) {
@@ -469,8 +480,9 @@ int handlePinTest(String cmd) {
             pinMode(ALL_TEST_PINS[i], OUTPUT);
             digitalWrite(ALL_TEST_PINS[i], LOW);
         }
+        activeCoilBank = -1;
         for (int i = 0; i < NUM_BANKS; i++) {
-            coilActive[i] = false;
+            latchQueued[i] = false;
             pulseActive[i] = false;
             bankStates[i] = false;
             lastLatchedStates[i] = false;
@@ -613,11 +625,26 @@ void loop() {
         applyCommandCstr(localCmd);
     }
 
-    // End any active 50ms latching coil pulses promptly (0mA hold current).
-    for (int i = 0; i < NUM_BANKS; i++) {
-        if (coilActive[i] && static_cast<int32_t>(now - coilEndMs[i]) >= 0) {
-            digitalWrite(coilPin[i], LOW);
-            coilActive[i] = false;
+    // Staggered sequential 100ms latching coil driver (one bank at a time to prevent 3.3V brownout).
+    if (activeCoilBank != -1) {
+        if (static_cast<int32_t>(now - activeCoilEndMs) >= 0) {
+            digitalWrite(activeCoilPin, LOW);
+            activeCoilBank = -1;
+            nextLatchAllowedMs = now + 20;
+        }
+    } else if (static_cast<int32_t>(now - nextLatchAllowedMs) >= 0) {
+        for (int i = 0; i < NUM_BANKS; i++) {
+            if (latchQueued[i]) {
+                latchQueued[i] = false;
+                digitalWrite(SET_PINS[i], LOW);
+                digitalWrite(UNSET_PINS[i], LOW);
+                bool physicalSet = invertBank[i] ? !latchTarget[i] : latchTarget[i];
+                activeCoilPin = physicalSet ? SET_PINS[i] : UNSET_PINS[i];
+                digitalWrite(activeCoilPin, HIGH);
+                activeCoilBank = i;
+                activeCoilEndMs = now + LATCH_PULSE_MS;
+                break;
+            }
         }
     }
 

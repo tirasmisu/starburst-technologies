@@ -7,6 +7,27 @@ pub const COPPER_TEMP_COEFF_PER_C: f64 = 0.00393;
 
 const FEET_TO_METERS: f64 = 0.3048;
 
+/// Metric unit multiplier for resistance values entered by field technicians.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OhmUnit {
+    Milliohm,
+    Ohm,
+    Kiloohm,
+    Megaohm,
+}
+
+impl OhmUnit {
+    pub fn to_ohms(self, value: f64) -> f64 {
+        match self {
+            OhmUnit::Milliohm => value * 1e-3,
+            OhmUnit::Ohm => value,
+            OhmUnit::Kiloohm => value * 1e3,
+            OhmUnit::Megaohm => value * 1e6,
+        }
+    }
+}
+
 /// Common AT&T / telecom twisted-pair copper wire gauges.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -429,10 +450,12 @@ pub struct LineHealthResult {
     pub loop_current_ma: f64,
     pub spec_status: String,
     pub attenuation_1mhz_db: f64,
+    pub attenuation_17mhz_db: f64,
+    pub vdsl_status: String,
     pub estimated_dsl_profile: String,
 }
 
-/// Calculate expected loop current (mA), AT&T spec status, 1 MHz attenuation, and DSL tier.
+/// Calculate expected loop current (mA), AT&T spec status, 1 MHz & 17 MHz attenuation, and VDSL2 tier.
 pub fn calculate_line_health(req: &LineHealthRequest) -> Result<LineHealthResult, CoreError> {
     if !req.loop_ohms.is_finite() || req.loop_ohms <= 0.0 {
         return Err(CoreError::Protocol(
@@ -472,6 +495,15 @@ pub fn calculate_line_health(req: &LineHealthRequest) -> Result<LineHealthResult
         WireGauge::Awg19 => 3.3,
     };
     let attenuation_1mhz_db = (line.total_distance_ft / 1000.0) * db_per_kft;
+    let attenuation_17mhz_db = attenuation_1mhz_db * 3.1;
+
+    let vdsl_status = if line.total_distance_ft <= 4000.0 && req.loop_ohms <= 250.0 {
+        "pass".to_string()
+    } else if line.total_distance_ft <= 6000.0 {
+        "marginal".to_string()
+    } else {
+        "fail".to_string()
+    };
 
     let estimated_dsl_profile = if line.total_distance_ft <= 1000.0 {
         "VDSL2 17a/35b (~100–300 Mbps)".to_string()
@@ -491,6 +523,89 @@ pub fn calculate_line_health(req: &LineHealthRequest) -> Result<LineHealthResult
         loop_current_ma,
         spec_status,
         attenuation_1mhz_db,
+        attenuation_17mhz_db,
+        vdsl_status,
         estimated_dsl_profile,
+    })
+}
+
+/// Inputs for Insulation Resistance (IR) testing across Tip–Ground, Ring–Ground, and Tip–Ring (in Ω).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InsulationResistanceRequest {
+    pub tip_to_ground_ohms: f64,
+    pub ring_to_ground_ohms: f64,
+    pub tip_to_ring_ohms: f64,
+}
+
+/// Result of Insulation Resistance qualification for VDSL2 and POTS copper pairs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InsulationResistanceResult {
+    pub min_ohms: f64,
+    pub status: String,
+    pub vdsl_ready: bool,
+    pub failing_paths: Vec<String>,
+    pub summary: String,
+}
+
+/// Evaluate Tip–Ground, Ring–Ground, and Tip–Ring insulation resistance against AT&T VDSL2 thresholds.
+/// - >= 10 MΩ on all paths: pass (VDSL2 & POTS ready)
+/// - >= 1 MΩ min: marginal (POTS OK, VDSL2 risk)
+/// - < 1 MΩ on any path: fail (moisture / short / ground fault)
+pub fn calculate_insulation_resistance(
+    req: &InsulationResistanceRequest,
+) -> Result<InsulationResistanceResult, CoreError> {
+    let vals = [
+        ("T-G", req.tip_to_ground_ohms),
+        ("R-G", req.ring_to_ground_ohms),
+        ("T-R", req.tip_to_ring_ohms),
+    ];
+    for (name, v) in vals {
+        if !v.is_finite() || v < 0.0 {
+            return Err(CoreError::Protocol(format!(
+                "{name} insulation resistance must be zero or positive"
+            )));
+        }
+    }
+
+    let min_ohms = vals
+        .iter()
+        .map(|(_, v)| *v)
+        .fold(f64::INFINITY, f64::min);
+
+    let failing_paths: Vec<String> = vals
+        .iter()
+        .filter(|(_, v)| *v < 1_000_000.0)
+        .map(|(name, _)| (*name).to_string())
+        .collect();
+
+    let (status, vdsl_ready, summary) = if min_ohms >= 10_000_000.0 {
+        (
+            "pass".to_string(),
+            true,
+            "VDSL2 & POTS Spec Pass (≥10 MΩ)".to_string(),
+        )
+    } else if min_ohms >= 1_000_000.0 {
+        (
+            "marginal".to_string(),
+            false,
+            "Marginal — POTS OK, VDSL2 risk (1–10 MΩ wet splice)".to_string(),
+        )
+    } else {
+        (
+            "fail".to_string(),
+            false,
+            format!(
+                "Fail — leakage/fault (<1 MΩ) on {}",
+                failing_paths.join(", ")
+            ),
+        )
+    };
+
+    Ok(InsulationResistanceResult {
+        min_ohms,
+        status,
+        vdsl_ready,
+        failing_paths,
+        summary,
     })
 }

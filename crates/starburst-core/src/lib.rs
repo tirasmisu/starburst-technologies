@@ -17,12 +17,13 @@ pub mod protocol;
 
 pub use cloud::{ParticleCloudClient, ParticleCloudConfig, RelayController};
 pub use copper::{
-    calculate_copper_line, calculate_line_health, calculate_mixed_gauge, calculate_murray_loop,
-    calculate_open_break, calculate_unbalance, voltage_divider_ohms, CableSegment,
-    CopperCalculationRequest, CopperCalculationResult, LineHealthRequest, LineHealthResult,
-    MixedGaugeRequest, MixedGaugeResult, MurrayLoopRequest, MurrayLoopResult, OpenBreakRequest,
-    OpenBreakResult, UnbalanceRequest, UnbalanceResult, WireGauge, CAT6_NF_PER_1000FT,
-    COPPER_TEMP_COEFF_PER_C, DEFAULT_TWISTED_PAIR_NF_PER_1000FT,
+    calculate_copper_line, calculate_insulation_resistance, calculate_line_health,
+    calculate_mixed_gauge, calculate_murray_loop, calculate_open_break, calculate_unbalance,
+    voltage_divider_ohms, CableSegment, CopperCalculationRequest, CopperCalculationResult,
+    InsulationResistanceRequest, InsulationResistanceResult, LineHealthRequest, LineHealthResult,
+    MixedGaugeRequest, MixedGaugeResult, MurrayLoopRequest, MurrayLoopResult, OhmUnit,
+    OpenBreakRequest, OpenBreakResult, UnbalanceRequest, UnbalanceResult, WireGauge,
+    CAT6_NF_PER_1000FT, COPPER_TEMP_COEFF_PER_C, DEFAULT_TWISTED_PAIR_NF_PER_1000FT,
 };
 pub use fiber::{calculate_fiber_sheath, FiberLengthRequest, FiberLengthResult};
 pub use error::CoreError;
@@ -340,7 +341,49 @@ mod tests {
         .unwrap();
         assert!((res.loop_current_ma - 96.0).abs() < 0.5);
         assert_eq!(res.spec_status, "pass");
+        assert_eq!(res.vdsl_status, "pass");
+        assert!((res.attenuation_17mhz_db - res.attenuation_1mhz_db * 3.1).abs() < 0.01);
         assert!(res.estimated_dsl_profile.contains("VDSL2"));
+    }
+
+    #[test]
+    fn ohm_unit_conversions() {
+        assert!((OhmUnit::Milliohm.to_ohms(500.0) - 0.5).abs() < 1e-9);
+        assert!((OhmUnit::Ohm.to_ohms(42.0) - 42.0).abs() < 1e-9);
+        assert!((OhmUnit::Kiloohm.to_ohms(2.5) - 2500.0).abs() < 1e-9);
+        assert!((OhmUnit::Megaohm.to_ohms(15.0) - 15_000_000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn copper_insulation_resistance_thresholds() {
+        let pass = calculate_insulation_resistance(&InsulationResistanceRequest {
+            tip_to_ground_ohms: OhmUnit::Megaohm.to_ohms(15.0),
+            ring_to_ground_ohms: OhmUnit::Megaohm.to_ohms(12.0),
+            tip_to_ring_ohms: OhmUnit::Megaohm.to_ohms(20.0),
+        })
+        .unwrap();
+        assert_eq!(pass.status, "pass");
+        assert!(pass.vdsl_ready);
+        assert!(pass.failing_paths.is_empty());
+
+        let marginal = calculate_insulation_resistance(&InsulationResistanceRequest {
+            tip_to_ground_ohms: OhmUnit::Megaohm.to_ohms(5.0),
+            ring_to_ground_ohms: OhmUnit::Megaohm.to_ohms(12.0),
+            tip_to_ring_ohms: OhmUnit::Megaohm.to_ohms(15.0),
+        })
+        .unwrap();
+        assert_eq!(marginal.status, "marginal");
+        assert!(!marginal.vdsl_ready);
+
+        let fail = calculate_insulation_resistance(&InsulationResistanceRequest {
+            tip_to_ground_ohms: OhmUnit::Kiloohm.to_ohms(450.0),
+            ring_to_ground_ohms: OhmUnit::Megaohm.to_ohms(12.0),
+            tip_to_ring_ohms: OhmUnit::Kiloohm.to_ohms(800.0),
+        })
+        .unwrap();
+        assert_eq!(fail.status, "fail");
+        assert!(!fail.vdsl_ready);
+        assert_eq!(fail.failing_paths, vec!["T-G", "T-R"]);
     }
 
     #[test]

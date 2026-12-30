@@ -508,6 +508,11 @@
       </div>
     </div>
 
+    <div id="roboModeTabs" class="calc-tabs" style="display:none;margin-bottom:14px;">
+      <button id="roboTabOpens" type="button" class="calc-tab active">Opens</button>
+      <button id="roboTabShort" type="button" class="calc-tab">Short</button>
+    </div>
+
     <div id="relayGrid" class="grid"></div>
 
     <section id="copperCalcPanel" class="panel" style="display:none;">
@@ -518,7 +523,8 @@
         <button id="tabMixed" type="button" class="calc-tab">Mixed Gauge</button>
         <button id="tabMurray" type="button" class="calc-tab">Murray Loop</button>
         <button id="tabUnbal" type="button" class="calc-tab">Unbalance %</button>
-        <button id="tabHealth" type="button" class="calc-tab">Line Health / DSL</button>
+        <button id="tabHealth" type="button" class="calc-tab">Line Health / VDSL</button>
+        <button id="tabIr" type="button" class="calc-tab">Insulation (IR)</button>
       </div>
       <div id="loopCalcView">
         <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Enable <strong>Short ON</strong> on Robotoner at the far end, then enter resistance (Ω) from the near-end meter to calculate total cable length and fault location.</p>
@@ -533,12 +539,18 @@
             </select>
           </div>
           <div class="field">
-            <label for="calcLoop">Loop Resistance (Ω)</label>
-            <input id="calcLoop" type="number" step="0.01" min="0.01" value="51.34" />
+            <label for="calcLoop">Loop Resistance</label>
+            <div style="display:flex;gap:6px;">
+              <input id="calcLoop" type="number" step="0.01" min="0.001" value="51.34" style="flex:1;min-width:0;" />
+              <select id="calcLoopUnit" style="width:74px;"><option value="m">mΩ</option><option value="1" selected>Ω</option><option value="k">kΩ</option><option value="M">MΩ</option></select>
+            </div>
           </div>
           <div class="field">
-            <label for="calcFault">Fault Resistance (Ω, optional)</label>
-            <input id="calcFault" type="number" step="0.01" min="0" placeholder="e.g. 18.0" />
+            <label for="calcFault">Fault Resistance (optional)</label>
+            <div style="display:flex;gap:6px;">
+              <input id="calcFault" type="number" step="0.01" min="0" placeholder="e.g. 18.0" style="flex:1;min-width:0;" />
+              <select id="calcFaultUnit" style="width:74px;"><option value="m">mΩ</option><option value="1" selected>Ω</option><option value="k">kΩ</option><option value="M">MΩ</option></select>
+            </div>
           </div>
           <div class="field">
             <label for="calcTemp">Cable Temp (°F)</label>
@@ -570,8 +582,11 @@
             </select>
           </div>
           <div class="field">
-            <label for="openCap">Measured Capacitance (nF)</label>
-            <input id="openCap" type="number" step="0.1" min="0.1" value="15.7" />
+            <label for="openCap">Measured Capacitance</label>
+            <div style="display:flex;gap:6px;">
+              <input id="openCap" type="number" step="0.1" min="0.001" value="15.7" style="flex:1;min-width:0;" />
+              <select id="openCapUnit" style="width:74px;"><option value="p">pF</option><option value="n" selected>nF</option><option value="u">µF</option></select>
+            </div>
           </div>
           <div class="field">
             <label for="openRate">nF / 1,000 ft</label>
@@ -595,7 +610,7 @@
           <div class="field"><label for="m2Len">Seg 2 Length (ft, 0=skip)</label><input id="m2Len" type="number" min="0" value="1000" /></div>
           <div class="field"><label for="m3Gauge">Seg 3 Gauge</label><select id="m3Gauge"><option value="awg19">19 AWG</option><option value="awg22">22 AWG</option><option value="awg24">24 AWG</option><option value="awg26" selected>26 AWG</option></select></div>
           <div class="field"><label for="m3Len">Seg 3 Length (ft, 0=skip)</label><input id="m3Len" type="number" min="0" value="0" /></div>
-          <div class="field"><label for="mFault">Fault Resistance (Ω)</label><input id="mFault" type="number" step="0.01" min="0" value="45.0" /></div>
+          <div class="field"><label for="mFault">Fault Resistance</label><div style="display:flex;gap:6px;"><input id="mFault" type="number" step="0.01" min="0" value="45.0" style="flex:1;min-width:0;" /><select id="mFaultUnit" style="width:74px;"><option value="m">mΩ</option><option value="1" selected>Ω</option><option value="k">kΩ</option><option value="M">MΩ</option></select></div></div>
           <div class="field"><label for="mTemp">Temp (°F)</label><input id="mTemp" type="number" value="68" /></div>
         </div>
         <button id="mixedCalcBtn" type="button" class="btn-active">Calculate Mixed-Gauge Break</button>
@@ -611,8 +626,8 @@
         <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Cancels out high-resistance wet-splice ground faults using Robotoner's <strong>Far-End Short</strong> and bridge arm resistances (<code>R_a</code> good arm, <code>R_b</code> faulted arm).</p>
         <div class="calc-grid">
           <div class="field"><label for="murLen">Total Pair Length (ft)</label><input id="murLen" type="number" min="1" value="1000" /></div>
-          <div class="field"><label for="murRa">Good Arm R_a (Ω)</label><input id="murRa" type="number" step="0.1" min="0" value="750" /></div>
-          <div class="field"><label for="murRb">Faulted Arm R_b (Ω)</label><input id="murRb" type="number" step="0.1" min="0" value="250" /></div>
+          <div class="field"><label for="murRa">Good Arm R_a</label><div style="display:flex;gap:6px;"><input id="murRa" type="number" step="0.1" min="0" value="750" style="flex:1;min-width:0;" /><select id="murRaUnit" style="width:74px;"><option value="m">mΩ</option><option value="1" selected>Ω</option><option value="k">kΩ</option><option value="M">MΩ</option></select></div></div>
+          <div class="field"><label for="murRb">Faulted Arm R_b</label><div style="display:flex;gap:6px;"><input id="murRb" type="number" step="0.1" min="0" value="250" style="flex:1;min-width:0;" /><select id="murRbUnit" style="width:74px;"><option value="m">mΩ</option><option value="1" selected>Ω</option><option value="k">kΩ</option><option value="M">MΩ</option></select></div></div>
         </div>
         <button id="murCalcBtn" type="button" class="btn-active">Locate Wet-Splice Fault</button>
         <div id="murCalcOut" style="display:none;">
@@ -626,8 +641,8 @@
       <div id="unbalCalcView" style="display:none;">
         <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Compare Red vs. Black lead resistance to spot corroded splices or loose binding posts (&lt;2% healthy, &gt;5% fault).</p>
         <div class="calc-grid">
-          <div class="field"><label for="unbRed">Red Lead (Ω)</label><input id="unbRed" type="number" step="0.1" min="0" value="25.5" /></div>
-          <div class="field"><label for="unbBlk">Black Lead (Ω)</label><input id="unbBlk" type="number" step="0.1" min="0" value="25.0" /></div>
+          <div class="field"><label for="unbRed">Red Lead</label><div style="display:flex;gap:6px;"><input id="unbRed" type="number" step="0.1" min="0" value="25.5" style="flex:1;min-width:0;" /><select id="unbRedUnit" style="width:74px;"><option value="m">mΩ</option><option value="1" selected>Ω</option><option value="k">kΩ</option><option value="M">MΩ</option></select></div></div>
+          <div class="field"><label for="unbBlk">Black Lead</label><div style="display:flex;gap:6px;"><input id="unbBlk" type="number" step="0.1" min="0" value="25.0" style="flex:1;min-width:0;" /><select id="unbBlkUnit" style="width:74px;"><option value="m">mΩ</option><option value="1" selected>Ω</option><option value="k">kΩ</option><option value="M">MΩ</option></select></div></div>
         </div>
         <button id="unbalCalcBtn" type="button" class="btn-active">Check Unbalance %</button>
         <div id="unbalCalcOut" style="display:none;">
@@ -643,17 +658,34 @@
         <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Check expected AT&amp;T working-loop current (mA), 1 MHz attenuation, and healthy VDSL2 / ADSL2+ speed tier from measured Loop Ω.</p>
         <div class="calc-grid">
           <div class="field"><label for="hlGauge">Wire Gauge</label><select id="hlGauge"><option value="awg26">26 AWG</option><option value="awg24" selected>24 AWG</option><option value="awg22">22 AWG</option><option value="awg19">19 AWG</option></select></div>
-          <div class="field"><label for="hlLoop">Loop Resistance (Ω)</label><input id="hlLoop" type="number" step="0.1" min="0.1" value="100" /></div>
+          <div class="field"><label for="hlLoop">Loop Resistance</label><div style="display:flex;gap:6px;"><input id="hlLoop" type="number" step="0.1" min="0.001" value="100" style="flex:1;min-width:0;" /><select id="hlLoopUnit" style="width:74px;"><option value="m">mΩ</option><option value="1" selected>Ω</option><option value="k">kΩ</option><option value="M">MΩ</option></select></div></div>
           <div class="field"><label for="hlVolt">CO Battery (V)</label><input id="hlVolt" type="number" step="0.5" min="1" value="48" /></div>
           <div class="field"><label for="hlTemp">Temp (°F)</label><input id="hlTemp" type="number" value="68" /></div>
         </div>
         <button id="healthCalcBtn" type="button" class="btn-active">Check Line Health &amp; DSL</button>
         <div id="healthCalcOut" style="display:none;">
           <div class="calc-results">
-            <div class="res-box"><div class="res-label">Loop Current / Spec</div><div id="resHlMa" class="res-val">—</div></div>
-            <div class="res-box"><div class="res-label">1 MHz Attenuation</div><div id="resHlAtten" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">Loop Current / POTS</div><div id="resHlMa" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">1 MHz / 17 MHz Loss</div><div id="resHlAtten" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">VDSL2 Status</div><div id="resHlVdsl" class="res-val">—</div></div>
             <div class="res-box"><div class="res-label">Expected DSL Tier</div><div id="resHlDsl" class="res-val" style="font-size:0.88rem;">—</div></div>
           </div>
+        </div>
+      </div>
+      <div id="irCalcView" style="display:none;">
+        <p style="margin:0 0 12px;font-size:0.82rem;color:var(--muted);">Qualify Tip–Ground (<code>T–G</code>), Ring–Ground (<code>R–G</code>), and Tip–Ring (<code>T–R</code>) insulation resistance for VDSL2 &amp; POTS (≥10 MΩ pass, 1–10 MΩ marginal, &lt;1 MΩ fault).</p>
+        <div class="calc-grid">
+          <div class="field"><label for="irTg">Tip – Ground (T–G)</label><div style="display:flex;gap:6px;"><input id="irTg" type="number" step="0.1" min="0" value="15.0" style="flex:1;min-width:0;" /><select id="irTgUnit" style="width:74px;"><option value="m">mΩ</option><option value="1">Ω</option><option value="k">kΩ</option><option value="M" selected>MΩ</option></select></div></div>
+          <div class="field"><label for="irRg">Ring – Ground (R–G)</label><div style="display:flex;gap:6px;"><input id="irRg" type="number" step="0.1" min="0" value="15.0" style="flex:1;min-width:0;" /><select id="irRgUnit" style="width:74px;"><option value="m">mΩ</option><option value="1">Ω</option><option value="k">kΩ</option><option value="M" selected>MΩ</option></select></div></div>
+          <div class="field"><label for="irTr">Tip – Ring (T–R)</label><div style="display:flex;gap:6px;"><input id="irTr" type="number" step="0.1" min="0" value="15.0" style="flex:1;min-width:0;" /><select id="irTrUnit" style="width:74px;"><option value="m">mΩ</option><option value="1">Ω</option><option value="k">kΩ</option><option value="M" selected>MΩ</option></select></div></div>
+        </div>
+        <button id="irCalcBtn" type="button" class="btn-active">Check Insulation Resistance</button>
+        <div id="irCalcOut" style="display:none;">
+          <div class="calc-results">
+            <div class="res-box"><div class="res-label">IR / VDSL2 Status</div><div id="resIrStatus" class="res-val">—</div></div>
+            <div class="res-box"><div class="res-label">Min Insulation</div><div id="resIrMin" class="res-val">—</div></div>
+          </div>
+          <div id="resIrSummary" style="margin-top:8px;font-size:0.82rem;color:var(--muted);"></div>
         </div>
       </div>
     </section>
@@ -1119,7 +1151,47 @@
     let activeDeviceId = null;
     let lastStatus = null;
     let busy = false;
+    let roboTab = 'opens';
     const pulseEnds = {};
+    const roboModeTabs = document.getElementById('roboModeTabs');
+    const roboTabOpens = document.getElementById('roboTabOpens');
+    const roboTabShort = document.getElementById('roboTabShort');
+    const tabIr = document.getElementById('tabIr');
+    const irCalcView = document.getElementById('irCalcView');
+    const irCalcBtn = document.getElementById('irCalcBtn');
+
+    function ohmFactor(unit) {
+      if (unit === 'm') return 1e-3;
+      if (unit === 'k') return 1e3;
+      if (unit === 'M') return 1e6;
+      return 1;
+    }
+    function capFactor(unit) {
+      if (unit === 'p') return 1e-3;
+      if (unit === 'u') return 1e3;
+      return 1;
+    }
+    function formatOhms(ohms) {
+      if (ohms >= 1e6) return `${(ohms / 1e6).toFixed(2)} MΩ`;
+      if (ohms >= 1e3) return `${(ohms / 1e3).toFixed(2)} kΩ`;
+      if (ohms > 0 && ohms < 1) return `${(ohms * 1e3).toFixed(1)} mΩ`;
+      return `${ohms.toFixed(2)} Ω`;
+    }
+
+    if (roboTabOpens && roboTabShort) {
+      roboTabOpens.addEventListener('click', () => {
+        roboTab = 'opens';
+        roboTabOpens.classList.add('active');
+        roboTabShort.classList.remove('active');
+        if (lastStatus) renderStatus(lastStatus);
+      });
+      roboTabShort.addEventListener('click', () => {
+        roboTab = 'short';
+        roboTabShort.classList.add('active');
+        roboTabOpens.classList.remove('active');
+        if (lastStatus) renderStatus(lastStatus);
+      });
+    }
 
     function setBusy(isBusy, label = 'Sending to Boron LTE…') {
       busy = isBusy;
@@ -1288,70 +1360,81 @@
 
       const now = Date.now();
       relayGrid.innerHTML = '';
-      for (const relay of status.relays) {
-        const card = document.createElement('div');
-        card.className = 'card' + (relay.is_on ? ' active' : '');
-        const endMs = pulseEnds[relay.channel];
-        const remainingMs = endMs ? Math.max(0, endMs - now) : 0;
-        const pulseText = remainingMs > 0 ? ` · ${Math.ceil(remainingMs / 1000)}s` : '';
+      if (roboModeTabs) {
+        roboModeTabs.style.display = kind === 'copper_toner' ? '' : 'none';
+      }
 
-        const isCopper = kind === 'copper_toner';
-        const copperMeta = {
-          1: { dot: 'red', head: 'Red Lead (Right Pair) · D4 Set / D5 Unset', on: 'Red Lead ON (Latch)', off: 'Red Lead OFF (Unlatch)' },
-          2: { dot: 'black', head: 'Black Lead (Left Pair) · D6 Set / D7 Unset', on: 'Black Lead ON (Latch)', off: 'Black Lead OFF (Unlatch)' },
-        };
-        const cm = isCopper ? copperMeta[relay.channel] : null;
-        const leadDot = cm ? `<span class="lead-dot ${cm.dot}"></span>` : '';
-        const headText = cm ? cm.head : `${cfg.channelPrefix} ${relay.channel}`;
-        const btnOn = cm ? cm.on : cfg.onLabel;
-        const btnOff = cm ? cm.off : cfg.offLabel;
+      if (kind !== 'copper_toner' || roboTab === 'opens') {
+        for (const relay of status.relays) {
+          const card = document.createElement('div');
+          card.className = 'card' + (relay.is_on ? ' active' : '');
+          const endMs = pulseEnds[relay.channel];
+          const remainingMs = endMs ? Math.max(0, endMs - now) : 0;
+          const pulseText = remainingMs > 0 ? ` · ${Math.ceil(remainingMs / 1000)}s` : '';
 
-        const pulseButtons = cfg.pulses
-          .map(p => `<button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="${p.ms}">${p.label}</button>`)
-          .join('');
+          const isCopper = kind === 'copper_toner';
+          const copperMeta = {
+            1: { dot: 'red', head: 'Red Lead (Right Pair) · D4 Set / D5 Unset', on: 'Open Red', off: 'Close Red (Not Open)' },
+            2: { dot: 'black', head: 'Black Lead (Left Pair) · D6 Set / D7 Unset', on: 'Open Black', off: 'Close Black (Not Open)' },
+          };
+          const cm = isCopper ? copperMeta[relay.channel] : null;
+          const leadDot = cm ? `<span class="lead-dot ${cm.dot}"></span>` : '';
+          const headText = cm ? cm.head : `${cfg.channelPrefix} ${relay.channel}`;
+          const btnOn = cm ? cm.on : cfg.onLabel;
+          const btnOff = cm ? cm.off : cfg.offLabel;
+          const pillLabel = isCopper ? (relay.is_on ? 'OPENED' : 'NOT OPEN') : (relay.is_on ? 'ON' : 'OFF');
+          const invertBtnHtml = (isCopper && relay.channel === 2)
+            ? `<button type="button" data-action="invert-bank" data-ch="2" style="padding:5px 10px;font-size:0.75rem;border-radius:8px;">Swap D6↔D7 Polarity</button>`
+            : '';
 
-        const palette = isCopper ? COPPER_COLORS : FIBER_COLORS;
-        const savedTag = loadTag(status.device_id, relay.channel);
-        const activeColor = palette.find(c => c.id === savedTag.color);
-        const swatchesHtml = palette
-          .map(c => `<button type="button" class="swatch-btn ${savedTag.color === c.id ? 'selected' : ''}" data-action="tag-color" data-ch="${relay.channel}" data-color="${c.id}"><span class="wire-swatch" style="background:${c.css}"></span>${c.name}</button>`)
-          .join('');
-        const currentTagHtml = activeColor
-          ? `<span class="wire-swatch" style="background:${activeColor.css}"></span>${activeColor.name}`
-          : 'No color tag';
+          const pulseButtons = cfg.pulses
+            .map(p => `<button type="button" data-action="pulse" data-ch="${relay.channel}" data-ms="${p.ms}">${p.label}</button>`)
+            .join('');
 
-        card.innerHTML = `
-          <div class="card-head">
-            <div>
-              <div class="ch-label">${leadDot}${headText}</div>
-              <div class="card-title">${relay.label}</div>
-            </div>
-            <span class="state-pill ${relay.is_on ? 'on' : ''}">${relay.is_on ? 'ON' : 'OFF'}${pulseText}</span>
-          </div>
-          <div class="card-controls">
-            <button type="button" class="${relay.is_on ? 'btn-active' : ''}" data-action="toggle" data-ch="${relay.channel}" data-next="${!relay.is_on}">
-              ${relay.is_on ? btnOff : btnOn}
-            </button>
-            <div class="pulse-row">
-              <span>${cfg.pulseTitle}</span>
-              ${pulseButtons}
-            </div>
-            <div class="tag-row">
-              <div class="tag-head">
-                <span class="tag-current">${currentTagHtml}</span>
-                ${(savedTag.color || savedTag.note) ? `<button type="button" data-action="tag-clear" data-ch="${relay.channel}" style="padding:2px 7px;font-size:0.68rem;border-radius:6px;">Clear</button>` : ''}
+          const palette = isCopper ? COPPER_COLORS : FIBER_COLORS;
+          const savedTag = loadTag(status.device_id, relay.channel);
+          const activeColor = palette.find(c => c.id === savedTag.color);
+          const swatchesHtml = palette
+            .map(c => `<button type="button" class="swatch-btn ${savedTag.color === c.id ? 'selected' : ''}" data-action="tag-color" data-ch="${relay.channel}" data-color="${c.id}"><span class="wire-swatch" style="background:${c.css}"></span>${c.name}</button>`)
+            .join('');
+          const currentTagHtml = activeColor
+            ? `<span class="wire-swatch" style="background:${activeColor.css}"></span>${activeColor.name}`
+            : 'No color tag';
+
+          card.innerHTML = `
+            <div class="card-head">
+              <div>
+                <div class="ch-label">${leadDot}${headText}</div>
+                <div class="card-title">${relay.label}</div>
               </div>
-              <div class="swatch-grid">${swatchesHtml}</div>
-              <input class="tag-note" type="text" placeholder="Temporary tag (e.g. Pair 42 · SAI-114)" value="${(savedTag.note || '').replace(/"/g, '&quot;')}" data-ch="${relay.channel}" />
+              <span class="state-pill ${relay.is_on ? 'on' : ''}">${pillLabel}${pulseText}</span>
             </div>
-          </div>
-        `;
-        relayGrid.appendChild(card);
+            <div class="card-controls">
+              <button type="button" class="${relay.is_on ? 'btn-active' : ''}" data-action="toggle" data-ch="${relay.channel}" data-next="${!relay.is_on}">
+                ${relay.is_on ? btnOff : btnOn}
+              </button>
+              ${invertBtnHtml}
+              <div class="pulse-row">
+                <span>${cfg.pulseTitle}</span>
+                ${pulseButtons}
+              </div>
+              <div class="tag-row">
+                <div class="tag-head">
+                  <span class="tag-current">${currentTagHtml}</span>
+                  ${(savedTag.color || savedTag.note) ? `<button type="button" data-action="tag-clear" data-ch="${relay.channel}" style="padding:2px 7px;font-size:0.68rem;border-radius:6px;">Clear</button>` : ''}
+                </div>
+                <div class="swatch-grid">${swatchesHtml}</div>
+                <input class="tag-note" type="text" placeholder="Temporary tag (e.g. Pair 42 · SAI-114)" value="${(savedTag.note || '').replace(/"/g, '&quot;')}" data-ch="${relay.channel}" />
+              </div>
+            </div>
+          `;
+          relayGrid.appendChild(card);
+        }
       }
 
       renderGps();
 
-      if (kind === 'copper_toner' && status.relays.length >= 2) {
+      if (kind === 'copper_toner' && roboTab === 'short' && status.relays.length >= 2) {
         const bothOn = status.relays[0].is_on && status.relays[1].is_on;
         const bothCard = document.createElement('div');
         bothCard.className = 'card' + (bothOn ? ' active' : '');
@@ -1364,11 +1447,11 @@
               <div class="ch-label"><span class="lead-dot both"></span>Far-End Short · Red + Black (D4+D6 / D5+D7)</div>
               <div class="card-title">Short Line (Red ↔ Black)</div>
             </div>
-            <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'SHORTED' : 'OPEN'}</span>
+            <span class="state-pill ${bothOn ? 'on' : ''}">${bothOn ? 'SHORTED' : 'NOT SHORTED'}</span>
           </div>
           <div class="card-controls">
             <button type="button" class="${bothOn ? 'btn-active' : ''}" data-action="both-toggle" data-ch="both" data-next="${!bothOn}">
-              ${bothOn ? 'Short OFF (Unlatch Both)' : 'Short ON (Latch Both)'}
+              ${bothOn ? 'Short OFF' : 'Short ON'}
             </button>
             <div class="pulse-row">
               <span>${cfg.pulseTitle}</span>
@@ -1453,7 +1536,16 @@
       setBusy(true);
       let pendingReq = null;
       try {
-        if (btn.dataset.action === 'toggle') {
+        if (btn.dataset.action === 'invert-bank') {
+          const cmd = `invert:${ch}`;
+          const res = await apiCall(devUrl('/command'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cmd }),
+          });
+          addLog(`CH${ch} coil polarity swapped (${res.return_value === 1 ? 'INVERTED' : 'NORMAL'})`);
+          await loadStatus();
+        } else if (btn.dataset.action === 'toggle') {
           const on = btn.dataset.next === 'true';
           delete pulseEnds[ch];
           pendingReq = { path: devUrl(`/relays/${ch}/set`), body: { on }, label: `CH${ch} ${on ? 'ON' : 'OFF'}` };
@@ -1626,12 +1718,14 @@
       tabMurray.classList.toggle('active', which === 'murray');
       tabUnbal.classList.toggle('active', which === 'unbal');
       tabHealth.classList.toggle('active', which === 'health');
+      if (tabIr) tabIr.classList.toggle('active', which === 'ir');
       loopCalcView.style.display = which === 'loop' ? '' : 'none';
       openCalcView.style.display = which === 'open' ? '' : 'none';
       mixedCalcView.style.display = which === 'mixed' ? '' : 'none';
       murrayCalcView.style.display = which === 'murray' ? '' : 'none';
       unbalCalcView.style.display = which === 'unbal' ? '' : 'none';
       healthCalcView.style.display = which === 'health' ? '' : 'none';
+      if (irCalcView) irCalcView.style.display = which === 'ir' ? '' : 'none';
     }
     tabLoop.addEventListener('click', () => showCalcTab('loop'));
     tabOpen.addEventListener('click', () => showCalcTab('open'));
@@ -1639,6 +1733,30 @@
     tabMurray.addEventListener('click', () => showCalcTab('murray'));
     tabUnbal.addEventListener('click', () => showCalcTab('unbal'));
     tabHealth.addEventListener('click', () => showCalcTab('health'));
+    if (tabIr) tabIr.addEventListener('click', () => showCalcTab('ir'));
+
+    if (irCalcBtn) {
+      irCalcBtn.addEventListener('click', async () => {
+        try {
+          const tip_to_ground_ohms = parseFloat(document.getElementById('irTg').value) * ohmFactor(document.getElementById('irTgUnit').value);
+          const ring_to_ground_ohms = parseFloat(document.getElementById('irRg').value) * ohmFactor(document.getElementById('irRgUnit').value);
+          const tip_to_ring_ohms = parseFloat(document.getElementById('irTr').value) * ohmFactor(document.getElementById('irTrUnit').value);
+          const res = await apiCall('/api/copper/insulation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tip_to_ground_ohms, ring_to_ground_ohms, tip_to_ring_ohms }),
+          });
+          document.getElementById('irCalcOut').style.display = '';
+          document.getElementById('resIrStatus').textContent = `${res.status.toUpperCase()}${res.vdsl_ready ? ' · VDSL2 OK' : ' · VDSL2 RISK'}`;
+          document.getElementById('resIrMin').textContent = formatOhms(res.min_ohms);
+          document.getElementById('resIrSummary').textContent = res.summary;
+          lastCalcSummary = `Insulation (IR): ${res.status.toUpperCase()} (min ${formatOhms(res.min_ohms)}) — ${res.summary}`;
+          addLog(lastCalcSummary);
+        } catch (err) {
+          addLog(`Insulation error: ${err.message}`, true);
+        }
+      });
+    }
 
     murCalcBtn.addEventListener('click', async () => {
       try {
@@ -1647,8 +1765,8 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             total_length_ft: parseFloat(document.getElementById('murLen').value),
-            r_a_ohms: parseFloat(document.getElementById('murRa').value),
-            r_b_ohms: parseFloat(document.getElementById('murRb').value),
+            r_a_ohms: parseFloat(document.getElementById('murRa').value) * ohmFactor(document.getElementById('murRaUnit').value),
+            r_b_ohms: parseFloat(document.getElementById('murRb').value) * ohmFactor(document.getElementById('murRbUnit').value),
           }),
         });
         document.getElementById('murCalcOut').style.display = '';
@@ -1668,15 +1786,15 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            r_red_ohms: parseFloat(document.getElementById('unbRed').value),
-            r_black_ohms: parseFloat(document.getElementById('unbBlk').value),
+            r_red_ohms: parseFloat(document.getElementById('unbRed').value) * ohmFactor(document.getElementById('unbRedUnit').value),
+            r_black_ohms: parseFloat(document.getElementById('unbBlk').value) * ohmFactor(document.getElementById('unbBlkUnit').value),
           }),
         });
         document.getElementById('unbalCalcOut').style.display = '';
         document.getElementById('resUnbPct').textContent = `${res.unbalance_pct.toFixed(2)}%`;
         document.getElementById('resUnbStatus').textContent = res.status.toUpperCase();
         document.getElementById('resUnbLead').textContent = res.higher_lead.toUpperCase();
-        document.getElementById('resUnbMsg').textContent = `${res.summary} (Δ ${res.delta_ohms.toFixed(2)} Ω)`;
+        document.getElementById('resUnbMsg').textContent = `${res.summary} (Δ ${formatOhms(res.delta_ohms)})`;
         lastCalcSummary = `Unbalance: ${res.unbalance_pct.toFixed(2)}% [${res.status.toUpperCase()}] — ${res.summary}`;
         addLog(lastCalcSummary);
       } catch (err) {
@@ -1691,16 +1809,18 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             gauge: document.getElementById('hlGauge').value,
-            loop_ohms: parseFloat(document.getElementById('hlLoop').value),
+            loop_ohms: parseFloat(document.getElementById('hlLoop').value) * ohmFactor(document.getElementById('hlLoopUnit').value),
             co_voltage: parseFloat(document.getElementById('hlVolt').value),
             temp_f: parseFloat(document.getElementById('hlTemp').value),
           }),
         });
         document.getElementById('healthCalcOut').style.display = '';
         document.getElementById('resHlMa').textContent = `${res.loop_current_ma.toFixed(1)} mA · ${res.spec_status.toUpperCase()}`;
-        document.getElementById('resHlAtten').textContent = `${res.attenuation_1mhz_db.toFixed(1)} dB (${res.loop_length_ft.toFixed(0)} ft)`;
+        document.getElementById('resHlAtten').textContent = `${res.attenuation_1mhz_db.toFixed(1)} / ${res.attenuation_17mhz_db.toFixed(1)} dB`;
+        const vdslEl = document.getElementById('resHlVdsl');
+        if (vdslEl) vdslEl.textContent = `${res.vdsl_status.toUpperCase()} (${res.loop_length_ft.toFixed(0)} ft)`;
         document.getElementById('resHlDsl').textContent = res.estimated_dsl_profile;
-        lastCalcSummary = `Line Health: ${res.loop_current_ma.toFixed(1)} mA [${res.spec_status.toUpperCase()}], ${res.attenuation_1mhz_db.toFixed(1)} dB @ 1MHz, ${res.estimated_dsl_profile}`;
+        lastCalcSummary = `Line Health: ${res.loop_current_ma.toFixed(1)} mA [${res.spec_status.toUpperCase()}], VDSL2 [${res.vdsl_status.toUpperCase()}], ${res.attenuation_17mhz_db.toFixed(1)} dB @ 17MHz, ${res.estimated_dsl_profile}`;
         addLog(lastCalcSummary);
       } catch (err) {
         addLog(`Line Health error: ${err.message}`, true);
@@ -1743,7 +1863,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             segments,
-            fault_ohms: parseFloat(document.getElementById('mFault').value),
+            fault_ohms: parseFloat(document.getElementById('mFault').value) * ohmFactor(document.getElementById('mFaultUnit').value),
             temp_f: parseFloat(document.getElementById('mTemp').value),
           }),
         });
@@ -1818,9 +1938,9 @@
     });
 
     calcBtn.addEventListener('click', async () => {
-      const loop_ohms = parseFloat(calcLoop.value);
+      const loop_ohms = parseFloat(calcLoop.value) * ohmFactor(document.getElementById('calcLoopUnit').value);
       const faultRaw = calcFault.value.trim();
-      const fault_ohms = faultRaw === '' ? null : parseFloat(faultRaw);
+      const fault_ohms = faultRaw === '' ? null : parseFloat(faultRaw) * ohmFactor(document.getElementById('calcFaultUnit').value);
       const tempRaw = calcTemp.value.trim();
       const temp_f = tempRaw === '' ? null : parseFloat(tempRaw);
       try {
@@ -1856,7 +1976,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            capacitance_nf: parseFloat(openCap.value),
+            capacitance_nf: parseFloat(openCap.value) * capFactor(document.getElementById('openCapUnit').value),
             nf_per_1000ft: parseFloat(openRate.value),
           }),
         });
