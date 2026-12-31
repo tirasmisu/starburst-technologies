@@ -10,15 +10,15 @@ SYSTEM_THREAD(ENABLED);
 
 SerialLogHandler logHandler;
 
-// Verified Robotoner hardware per Dad's schematic: 4x Adafruit Latching Mini Relay FeatherWings
+// Verified Robotoner hardware per Dad's schematic & live polarity check: 4x Adafruit Latching Mini Relay FeatherWings
 // (NEC/KEM EE2-3TNU) wired in 2 dual-coil latching pairs. ALWAYS pulse SET or UNSET HIGH for 100ms then LOW!
-//   CH1 (idx 0) = Open / Not Open   (Left 2 boards):  SET = D6, UNSET = D7 (routes Tone from D3/A3 to clips)
-//   CH2 (idx 1) = Short / No Short  (Right 2 boards): SET = D4, UNSET = D5 (shorts alligator clips)
+//   CH1 (idx 0) = Open / Not Open   (Left 2 boards):  SET (Open) = D7, UNSET (Not Open / Tone) = D6
+//   CH2 (idx 1) = Short / No Short  (Right 2 boards): SET (Short) = D5, UNSET (No Short) = D4
 // NOTE: Do NOT hold latching coils HIGH continuously (prevents heating & ~100-200mA drain).
-// NOTE: Do NOT use D7 as a status LED — it is the Open Pair UNSET coil!
+// NOTE: Do NOT use D7 as a status LED — it is the Open Pair SET coil!
 constexpr int NUM_BANKS = 2;
-constexpr pin_t SET_PINS[NUM_BANKS] = { D6, D4 };
-constexpr pin_t UNSET_PINS[NUM_BANKS] = { D7, D5 };
+constexpr pin_t SET_PINS[NUM_BANKS] = { D7, D5 };
+constexpr pin_t UNSET_PINS[NUM_BANKS] = { D6, D4 };
 constexpr uint32_t LATCH_PULSE_MS = 100;
 
 constexpr uint32_t MIN_PULSE_MS = 100;
@@ -90,7 +90,7 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.12.2-starburst-robotoner";
+String fwVersion = "0.13.0-starburst-robotoner";
 
 // Long-range Copper Tone Generator (800/1000 Hz warble default, 577/720 Hz long-range warble, 577 Hz 5km locator, 1004 Hz ref, custom 60-4000 Hz)
 // Uses a dedicated thread to drive complementary 180° out-of-phase (push-pull) square waves on D3 (Tone +) & A3 (Tone -).
