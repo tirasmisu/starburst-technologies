@@ -108,7 +108,7 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.14.0-starburst-robotoner";
+String fwVersion = "0.14.1-starburst-robotoner";
 
 void loadOwnerLock() {
     EEPROM.get(OWNER_LOCK_EEPROM_ADDR, ownerLock);
@@ -850,6 +850,7 @@ void setup() {
     batteryV = fuel.getVCell();
     batteryState = formatBatteryState(System.batteryState());
     powerSource = formatPowerSource(System.powerSource());
+    updateTelemetryJson();
 
     if (batteryPct >= 0.0 && batteryPct < 10.0 && batteryV > 0.5 && batteryV < 3.70) {
         cellularEnabled = false;
@@ -1012,7 +1013,7 @@ void loop() {
         }
         updateTelemetryJson();
 
-        if (!cellularEnabled && (batteryPct >= 10.0 || batteryV >= 3.72)) {
+        if (!cellularEnabled && (batteryPct >= 10.0 || batteryV >= 3.72 || batteryPct < 0.0)) {
             cellularEnabled = true;
             disconnectedSinceMs = now;
             Serial.println("ROBO battery recovered -> enabling LTE");

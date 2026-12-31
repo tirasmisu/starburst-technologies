@@ -93,7 +93,7 @@ int relayMask = 0;
 int uptimeSec = 0;
 unsigned long d0Glitches = 0;
 String resetReason = "unknown";
-String fwVersion = "0.13.0-starburst-vfl";
+String fwVersion = "0.13.1-starburst-vfl";
 
 void loadOwnerLock() {
     EEPROM.get(OWNER_LOCK_EEPROM_ADDR, ownerLock);
@@ -408,6 +408,7 @@ void setup() {
     batteryV = fuel.getVCell();
     batteryState = formatBatteryState(System.batteryState());
     powerSource = formatPowerSource(System.powerSource());
+    updateTelemetryJson();
 
     if (batteryPct >= 0.0 && batteryPct < 10.0 && batteryV > 0.5 && batteryV < 3.70) {
         cellularEnabled = false;
