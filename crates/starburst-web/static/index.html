@@ -1104,8 +1104,8 @@
         ],
       },
       copper_toner: {
-        subtitle: 'Copper Robotoner — Open, Short & Analog Toner',
-        banner: 'Copper Mode · Open/Not Open (D6/D7), Short/No Short (D4/D5) & Analog Toner (0mA Hold)',
+        subtitle: 'Copper Robotoner — Open, Short & Warble Tone (Push-Pull D3/A3)',
+        banner: 'Copper Mode · Defaults to Not Open (D6/D7) & No Short (D4/D5) · Tone Uses Warble',
         onLabel: 'ON',
         offLabel: 'OFF',
         channelPrefix: 'Copper Control',
@@ -1374,7 +1374,7 @@
 
       if (kind === 'copper_toner') {
         const tm = (status.copper && status.copper.tone_mode) || 'off';
-        const tp = (status.copper && status.copper.tone_pin) || 'd3';
+        const tp = (status.copper && status.copper.tone_pin) || 'diff';
         const tonerOn = tm !== 'off';
         const tmLabel = tm === 'off' ? 'OFF' : (tm === 'warble' ? 'WARBLE' : (tm === '577p' ? '577P' : `${tm} Hz`));
         const tonerCard = document.createElement('div');
@@ -1382,27 +1382,28 @@
         tonerCard.innerHTML = `
           <div class="card-head">
             <div>
-              <div class="ch-label"><span class="lead-dot both"></span>Button 3 · Analog Toner (${tp.toUpperCase()})</div>
-              <div class="card-title">Toner + Auto-Latch Open</div>
+              <div class="ch-label"><span class="lead-dot both"></span>Button 3 · Robotoner Tone (${tp.toUpperCase()})</div>
+              <div class="card-title">Push-Pull Tone (Not Open + No Short)</div>
             </div>
             <span class="state-pill ${tonerOn ? 'on' : ''}">${tonerOn ? tmLabel : 'OFF'}</span>
           </div>
           <div class="card-controls">
             <button type="button" class="${tonerOn ? 'btn-active' : ''}" data-tone-cmd="${tonerOn ? 'toner:off' : 'toner:on'}">
-              ${tonerOn ? 'Toner OFF (Unlatch Open)' : 'Toner ON (577 Hz + Open)'}
+              ${tonerOn ? 'Toner OFF (High-Z)' : 'Toner ON (800/1000 Hz Warble)'}
             </button>
             <div class="pulse-row">
               <span>Freq</span>
+              <button type="button" class="${tm === 'warble' ? 'btn-active' : ''}" data-tone-cmd="tone:warble">Warble</button>
               <button type="button" class="${tm === '577' ? 'btn-active' : ''}" data-tone-cmd="tone:577">577 Hz</button>
               <button type="button" class="${tm === '577p' ? 'btn-active' : ''}" data-tone-cmd="tone:577p">577p</button>
-              <button type="button" class="${tm === 'warble' ? 'btn-active' : ''}" data-tone-cmd="tone:warble">Warble</button>
               <button type="button" class="${tm === '1004' ? 'btn-active' : ''}" data-tone-cmd="tone:1004">1004</button>
             </div>
             <div class="pulse-row">
               <span>Pin</span>
+              <button type="button" class="${tp === 'diff' ? 'btn-active' : ''}" data-tone-cmd="tone:pin:diff">Diff (D3/A3)</button>
               <button type="button" class="${tp === 'd3' ? 'btn-active' : ''}" data-tone-cmd="tone:pin:d3">D3</button>
               <button type="button" class="${tp === 'a3' ? 'btn-active' : ''}" data-tone-cmd="tone:pin:a3">A3</button>
-              <input id="tonerHzInline" type="number" min="60" max="4000" step="1" value="577" style="width:74px;background:#0f1622;border:1px solid var(--border);border-radius:6px;color:var(--text);padding:4px 6px;font-size:0.76rem;" />
+              <input id="tonerHzInline" type="number" min="60" max="4000" step="1" value="800" style="width:74px;background:#0f1622;border:1px solid var(--border);border-radius:6px;color:var(--text);padding:4px 6px;font-size:0.76rem;" />
               <button type="button" data-action="tone-custom">Set Hz</button>
             </div>
           </div>

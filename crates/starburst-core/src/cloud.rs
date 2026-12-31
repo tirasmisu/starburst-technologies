@@ -332,7 +332,7 @@ impl RelayController {
                 analog_v: Some("A0=0.01 A1=0.00 A2=0.00 A3=0.00 A4=0.00 A5=0.00".to_string()),
                 glitch_count: Some(0),
                 tone_mode: Some("off".to_string()),
-                tone_pin: Some("d3".to_string()),
+                tone_pin: Some("diff".to_string()),
             })
         } else {
             None

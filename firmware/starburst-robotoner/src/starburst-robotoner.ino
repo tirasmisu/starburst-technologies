@@ -90,19 +90,86 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.11.0-starburst-robotoner";
+String fwVersion = "0.12.0-starburst-robotoner";
 
-// Long-range Copper Tone Generator (577 Hz 5km locator, 800/1000 Hz warble, 1004 Hz reference, custom 60-4000 Hz)
+// Long-range Copper Tone Generator (800/1000 Hz warble default, 577 Hz 5km locator, 1004 Hz ref, custom 60-4000 Hz)
+// Uses a dedicated thread to drive complementary 180° out-of-phase (push-pull) square waves on D3 (Tone +) & A3 (Tone -).
+// When tone is OFF, BOTH D3 and A3 are placed into High-Z (INPUT) so zero voltage/short leaks onto the pair.
 enum ToneMode { TONE_OFF = 0, TONE_STEADY = 1, TONE_PULSED = 2, TONE_WARBLE = 3 };
-ToneMode toneMode = TONE_OFF;
-pin_t tonePin = D3;
-uint32_t toneFreqHz = 577;
+enum TonePinMode { TONE_PIN_DIFF = 0, TONE_PIN_D3 = 1, TONE_PIN_A3 = 2 };
+
+volatile ToneMode toneMode = TONE_OFF;
+volatile TonePinMode tonePinMode = TONE_PIN_DIFF;
+volatile uint32_t toneFreqHz = 800;
+volatile uint32_t activeToneHz = 800;
+volatile bool toneGateOn = false;
 bool toneStepHigh = true;
 system_tick_t lastToneStepMs = 0;
 String toneLabel = "off";
+Thread toneThread;
 
 const char* tonePinName() {
-    return (tonePin == A3) ? "a3" : "d3";
+    switch (tonePinMode) {
+        case TONE_PIN_D3: return "d3";
+        case TONE_PIN_A3: return "a3";
+        default: return "diff";
+    }
+}
+
+void setTonePinsHighZ() {
+    pinMode(D3, INPUT);
+    pinMode(A3, INPUT);
+}
+
+void toneWorker(void* param) {
+    (void)param;
+    bool pinsActive = false;
+    bool phase = false;
+    while (true) {
+        if (toneMode == TONE_OFF || !toneGateOn) {
+            if (pinsActive) {
+                setTonePinsHighZ();
+                pinsActive = false;
+            }
+            delay(20);
+            continue;
+        }
+        TonePinMode pm = tonePinMode;
+        if (!pinsActive) {
+            if (pm == TONE_PIN_DIFF) {
+                pinMode(D3, OUTPUT);
+                pinMode(A3, OUTPUT);
+            } else if (pm == TONE_PIN_D3) {
+                pinMode(D3, OUTPUT);
+                pinMode(A3, INPUT);
+            } else {
+                pinMode(D3, INPUT);
+                pinMode(A3, OUTPUT);
+            }
+            pinsActive = true;
+        }
+        uint32_t hz = activeToneHz;
+        if (hz < 60) hz = 60;
+        if (hz > 4000) hz = 4000;
+        uint32_t halfPeriodUs = 500000UL / hz;
+
+        phase = !phase;
+        if (pm == TONE_PIN_DIFF) {
+            // Complementary 180° out-of-phase push-pull drive (~6.6 Vpp across D3 ↔ A3)
+            if (phase) {
+                pinSetFast(D3);
+                pinResetFast(A3);
+            } else {
+                pinResetFast(D3);
+                pinSetFast(A3);
+            }
+        } else if (pm == TONE_PIN_D3) {
+            if (phase) pinSetFast(D3); else pinResetFast(D3);
+        } else {
+            if (phase) pinSetFast(A3); else pinResetFast(A3);
+        }
+        delayMicroseconds(halfPeriodUs);
+    }
 }
 
 void updateTelemetryJson() {
@@ -119,35 +186,34 @@ void updateTelemetryJson() {
 
 void applyRelayOutputs(bool forceLatch);
 
-void stopTone(bool unlatchOpen = true) {
-    noTone(tonePin);
-    pinMode(tonePin, OUTPUT);
-    digitalWrite(tonePin, LOW);
+void stopTone(bool updateJson = true) {
     toneMode = TONE_OFF;
+    toneGateOn = false;
     toneLabel = "off";
-    if (unlatchOpen) {
-        pulseActive[0] = false;
-        bankStates[0] = false;
-        applyRelayOutputs(true);
-    } else {
+    setTonePinsHighZ();
+    if (updateJson) {
         updateTelemetryJson();
     }
 }
 
 void startTone(ToneMode mode, uint32_t hz, const char* label) {
-    noTone(tonePin);
-    toneMode = mode;
-    toneFreqHz = hz;
-    toneLabel = String(label);
-    toneStepHigh = true;
-    lastToneStepMs = millis();
-    // Dad's schematic interlock: ensure Short (CH2) is OFF and latch Open (CH1) ON before outputting tone.
+    shakeTestActive = false;
+    // Per Dad's schematic + hardware review:
+    // Ensure CH1 = Not Open (Tone throw, false) and CH2 = No Short (false) before driving tone.
     pulseActive[0] = false;
     pulseActive[1] = false;
+    bankStates[0] = false;
     bankStates[1] = false;
-    bankStates[0] = true;
     applyRelayOutputs(true);
-    tone(tonePin, (mode == TONE_WARBLE) ? 800 : hz, 0);
+
+    toneFreqHz = hz;
+    activeToneHz = (mode == TONE_WARBLE) ? 800 : hz;
+    toneStepHigh = true;
+    lastToneStepMs = millis();
+    toneLabel = String(label);
+    toneMode = mode;
+    toneGateOn = true;
+    updateTelemetryJson();
 }
 
 int handlePing(String arg) {
@@ -229,7 +295,9 @@ String scanI2cBus() {
 }
 
 void sampleAnalogVoltages() {
-    double a3v = (toneMode != TONE_OFF && tonePin == A3) ? 0.0 : (analogRead(A3) * 3.3 / 4095.0);
+    double a3v = (toneMode != TONE_OFF && (tonePinMode == TONE_PIN_A3 || tonePinMode == TONE_PIN_DIFF))
+        ? 0.0
+        : (analogRead(A3) * 3.3 / 4095.0);
     char buf[96];
     snprintf(buf, sizeof(buf),
         "A0=%.2f A1=%.2f A2=%.2f A3=%.2f A4=%.2f A5=%.2f",
@@ -304,11 +372,8 @@ int applyCommandCstr(const char* raw) {
     }
 
     if (strcmp(buf, "toner:on") == 0) {
-        uint32_t hz = (toneFreqHz >= 60 && toneFreqHz <= 4000) ? toneFreqHz : 577;
-        char hzLabel[12];
-        snprintf(hzLabel, sizeof(hzLabel), "%lu", static_cast<unsigned long>(hz));
-        startTone(TONE_STEADY, hz, hzLabel);
-        return static_cast<int>(hz);
+        startTone(TONE_WARBLE, 800, "warble");
+        return 800;
     }
 
     if (strcmp(buf, "toner:off") == 0) {
@@ -333,21 +398,27 @@ int applyCommandCstr(const char* raw) {
         } else if (strcmp(tcmd, "1004") == 0) {
             startTone(TONE_STEADY, 1004, "1004");
             return 1004;
-        } else if (strcmp(tcmd, "pin:d3") == 0) {
-            pin_t oldPin = tonePin;
-            noTone(oldPin);
-            tonePin = D3;
+        } else if (strcmp(tcmd, "pin:diff") == 0) {
+            tonePinMode = TONE_PIN_DIFF;
             if (toneMode != TONE_OFF) {
-                tone(tonePin, (toneMode == TONE_WARBLE) ? (toneStepHigh ? 800 : 1000) : toneFreqHz, 0);
+                pinMode(D3, OUTPUT);
+                pinMode(A3, OUTPUT);
+            }
+            updateTelemetryJson();
+            return 1;
+        } else if (strcmp(tcmd, "pin:d3") == 0) {
+            tonePinMode = TONE_PIN_D3;
+            if (toneMode != TONE_OFF) {
+                pinMode(D3, OUTPUT);
+                pinMode(A3, INPUT);
             }
             updateTelemetryJson();
             return 3;
         } else if (strcmp(tcmd, "pin:a3") == 0) {
-            pin_t oldPin = tonePin;
-            noTone(oldPin);
-            tonePin = A3;
+            tonePinMode = TONE_PIN_A3;
             if (toneMode != TONE_OFF) {
-                tone(tonePin, (toneMode == TONE_WARBLE) ? (toneStepHigh ? 800 : 1000) : toneFreqHz, 0);
+                pinMode(D3, INPUT);
+                pinMode(A3, OUTPUT);
             }
             updateTelemetryJson();
             return 13;
@@ -645,9 +716,11 @@ void setup() {
         digitalWrite(SET_PINS[i], LOW);
         digitalWrite(UNSET_PINS[i], LOW);
     }
-    // Pulse both latching pairs to OFF (UNSET) on boot, then return coils to LOW.
+    // Pulse both latching pairs to OFF (Not Open / No Short) on boot, then return coils to LOW.
+    setTonePinsHighZ();
     applyRelayOutputs(true);
     sampleAnalogVoltages();
+    toneThread = Thread("tone", toneWorker, nullptr, OS_THREAD_PRIORITY_DEFAULT, 1024);
 
     Particle.function("relay", handleRelayCommand);
     Particle.function("pin", handlePinTest);
@@ -755,26 +828,21 @@ void loop() {
     if (toneMode == TONE_PULSED && (now - lastToneStepMs) >= 250) {
         lastToneStepMs = now;
         toneStepHigh = !toneStepHigh;
-        if (toneStepHigh) {
-            tone(tonePin, toneFreqHz, 0);
-        } else {
-            noTone(tonePin);
-        }
+        toneGateOn = toneStepHigh;
+        activeToneHz = toneFreqHz;
     } else if (toneMode == TONE_WARBLE && (now - lastToneStepMs) >= 200) {
         lastToneStepMs = now;
         toneStepHigh = !toneStepHigh;
-        tone(tonePin, toneStepHigh ? 800 : 1000, 0);
+        activeToneHz = toneStepHigh ? 800 : 1000;
+        toneGateOn = true;
     }
 
-    // ~100 Hz intermittent-fault / shake-test watcher (catches momentary dropouts > ~0.35V).
+    // ~100 Hz intermittent-fault / shake-test watcher (paused while toning to avoid ADC noise in audio).
     static system_tick_t lastShakeMs = 0;
-    if (shakeTestActive && (now - lastShakeMs) >= 10) {
+    if (toneMode == TONE_OFF && shakeTestActive && (now - lastShakeMs) >= 10) {
         lastShakeMs = now;
         constexpr pin_t SENSE_PINS[6] = { A0, A1, A2, A3, A4, A5 };
         for (int i = 0; i < 6; i++) {
-            if (SENSE_PINS[i] == A3 && toneMode != TONE_OFF && tonePin == A3) {
-                continue;
-            }
             int sample = analogRead(SENSE_PINS[i]);
             int diff = sample - lastSenseAdc[i];
             if (diff < 0) diff = -diff;
@@ -823,11 +891,14 @@ void loop() {
     static system_tick_t lastBeatMs = 0;
     if (now - lastBeatMs >= 2000) {
         lastBeatMs = now;
-        batteryPct = System.batteryCharge();
-        batteryV = fuel.getVCell();
-        batteryState = formatBatteryState(System.batteryState());
-        powerSource = formatPowerSource(System.powerSource());
-        sampleAnalogVoltages();
+        // Pause ADC and I2C (FuelGauge) polling while toning so digital bus noise doesn't bleed into audio.
+        if (toneMode == TONE_OFF) {
+            batteryPct = System.batteryCharge();
+            batteryV = fuel.getVCell();
+            batteryState = formatBatteryState(System.batteryState());
+            powerSource = formatPowerSource(System.powerSource());
+            sampleAnalogVoltages();
+        }
         if (Cellular.ready()) {
             CellularSignal sig = Cellular.RSSI();
             cellStrength = sig.getStrength();
