@@ -90,7 +90,7 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.12.0-starburst-robotoner";
+String fwVersion = "0.12.1-starburst-robotoner";
 
 // Long-range Copper Tone Generator (800/1000 Hz warble default, 577 Hz 5km locator, 1004 Hz ref, custom 60-4000 Hz)
 // Uses a dedicated thread to drive complementary 180° out-of-phase (push-pull) square waves on D3 (Tone +) & A3 (Tone -).
@@ -116,6 +116,19 @@ const char* tonePinName() {
     }
 }
 
+void setTonePinHighDrive(pin_t pin) {
+    pinMode(pin, OUTPUT);
+    hal_gpio_config_t conf = {
+        .size = sizeof(hal_gpio_config_t),
+        .version = HAL_GPIO_VERSION,
+        .mode = OUTPUT,
+        .set_value = false,
+        .value = 0,
+        .drive_strength = HAL_GPIO_DRIVE_HIGH
+    };
+    hal_gpio_configure(pin, &conf, nullptr);
+}
+
 void setTonePinsHighZ() {
     pinMode(D3, INPUT);
     pinMode(A3, INPUT);
@@ -137,14 +150,14 @@ void toneWorker(void* param) {
         TonePinMode pm = tonePinMode;
         if (!pinsActive) {
             if (pm == TONE_PIN_DIFF) {
-                pinMode(D3, OUTPUT);
-                pinMode(A3, OUTPUT);
+                setTonePinHighDrive(D3);
+                setTonePinHighDrive(A3);
             } else if (pm == TONE_PIN_D3) {
-                pinMode(D3, OUTPUT);
+                setTonePinHighDrive(D3);
                 pinMode(A3, INPUT);
             } else {
                 pinMode(D3, INPUT);
-                pinMode(A3, OUTPUT);
+                setTonePinHighDrive(A3);
             }
             pinsActive = true;
         }
@@ -401,15 +414,15 @@ int applyCommandCstr(const char* raw) {
         } else if (strcmp(tcmd, "pin:diff") == 0) {
             tonePinMode = TONE_PIN_DIFF;
             if (toneMode != TONE_OFF) {
-                pinMode(D3, OUTPUT);
-                pinMode(A3, OUTPUT);
+                setTonePinHighDrive(D3);
+                setTonePinHighDrive(A3);
             }
             updateTelemetryJson();
             return 1;
         } else if (strcmp(tcmd, "pin:d3") == 0) {
             tonePinMode = TONE_PIN_D3;
             if (toneMode != TONE_OFF) {
-                pinMode(D3, OUTPUT);
+                setTonePinHighDrive(D3);
                 pinMode(A3, INPUT);
             }
             updateTelemetryJson();
@@ -418,7 +431,7 @@ int applyCommandCstr(const char* raw) {
             tonePinMode = TONE_PIN_A3;
             if (toneMode != TONE_OFF) {
                 pinMode(D3, INPUT);
-                pinMode(A3, OUTPUT);
+                setTonePinHighDrive(A3);
             }
             updateTelemetryJson();
             return 13;
