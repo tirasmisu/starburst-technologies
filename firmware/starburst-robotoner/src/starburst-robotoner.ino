@@ -90,12 +90,12 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.12.1-starburst-robotoner";
+String fwVersion = "0.12.2-starburst-robotoner";
 
-// Long-range Copper Tone Generator (800/1000 Hz warble default, 577 Hz 5km locator, 1004 Hz ref, custom 60-4000 Hz)
+// Long-range Copper Tone Generator (800/1000 Hz warble default, 577/720 Hz long-range warble, 577 Hz 5km locator, 1004 Hz ref, custom 60-4000 Hz)
 // Uses a dedicated thread to drive complementary 180° out-of-phase (push-pull) square waves on D3 (Tone +) & A3 (Tone -).
 // When tone is OFF, BOTH D3 and A3 are placed into High-Z (INPUT) so zero voltage/short leaks onto the pair.
-enum ToneMode { TONE_OFF = 0, TONE_STEADY = 1, TONE_PULSED = 2, TONE_WARBLE = 3 };
+enum ToneMode { TONE_OFF = 0, TONE_STEADY = 1, TONE_PULSED = 2, TONE_WARBLE = 3, TONE_WARBLE_577 = 4 };
 enum TonePinMode { TONE_PIN_DIFF = 0, TONE_PIN_D3 = 1, TONE_PIN_A3 = 2 };
 
 volatile ToneMode toneMode = TONE_OFF;
@@ -404,6 +404,9 @@ int applyCommandCstr(const char* raw) {
             return 577;
         } else if (strcmp(tcmd, "577p") == 0) {
             startTone(TONE_PULSED, 577, "577p");
+            return 577;
+        } else if (strcmp(tcmd, "577w") == 0 || strcmp(tcmd, "warble577") == 0) {
+            startTone(TONE_WARBLE_577, 577, "577w");
             return 577;
         } else if (strcmp(tcmd, "warble") == 0) {
             startTone(TONE_WARBLE, 800, "warble");
@@ -847,6 +850,11 @@ void loop() {
         lastToneStepMs = now;
         toneStepHigh = !toneStepHigh;
         activeToneHz = toneStepHigh ? 800 : 1000;
+        toneGateOn = true;
+    } else if (toneMode == TONE_WARBLE_577 && (now - lastToneStepMs) >= 200) {
+        lastToneStepMs = now;
+        toneStepHigh = !toneStepHigh;
+        activeToneHz = toneStepHigh ? 577 : 720;
         toneGateOn = true;
     }
 

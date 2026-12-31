@@ -1376,7 +1376,7 @@
         const tm = (status.copper && status.copper.tone_mode) || 'off';
         const tp = (status.copper && status.copper.tone_pin) || 'diff';
         const tonerOn = tm !== 'off';
-        const tmLabel = tm === 'off' ? 'OFF' : (tm === 'warble' ? 'WARBLE' : (tm === '577p' ? '577P' : `${tm} Hz`));
+        const tmLabel = tm === 'off' ? 'OFF' : (tm === 'warble' ? 'WARBLE' : (tm === '577w' ? '577W' : (tm === '577p' ? '577P' : `${tm} Hz`)));
         const tonerCard = document.createElement('div');
         tonerCard.className = 'card' + (tonerOn ? ' active' : '');
         tonerCard.innerHTML = `
@@ -1394,6 +1394,7 @@
             <div class="pulse-row">
               <span>Freq</span>
               <button type="button" class="${tm === 'warble' ? 'btn-active' : ''}" data-tone-cmd="tone:warble">Warble</button>
+              <button type="button" class="${tm === '577w' ? 'btn-active' : ''}" data-tone-cmd="tone:577w">577w</button>
               <button type="button" class="${tm === '577' ? 'btn-active' : ''}" data-tone-cmd="tone:577">577 Hz</button>
               <button type="button" class="${tm === '577p' ? 'btn-active' : ''}" data-tone-cmd="tone:577p">577p</button>
               <button type="button" class="${tm === '1004' ? 'btn-active' : ''}" data-tone-cmd="tone:1004">1004</button>
