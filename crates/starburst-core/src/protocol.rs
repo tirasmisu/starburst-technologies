@@ -10,6 +10,10 @@ pub const BLE_COMMAND_CHAR_UUID: &str = "6e400002-7b4d-4d5a-9c5f-2d3f4a5b6c70";
 /// BLE GATT Characteristic UUID for reading/subscribing to relay state bitmask updates.
 pub const BLE_STATE_CHAR_UUID: &str = "6e400003-7b4d-4d5a-9c5f-2d3f4a5b6c70";
 
+/// BLE GATT Read-Only Characteristic UUID returning JSON device info & single-account owner lock:
+/// `{"id":"...","kind":"fiber_vfl|copper_toner","fw":"...","owner":"..."}`.
+pub const BLE_DEVICE_INFO_CHAR_UUID: &str = "6e400004-7b4d-4d5a-9c5f-2d3f4a5b6c70";
+
 /// Encode a single relay command into the compact UTF-8 wire format used by both
 /// Particle Cloud `Particle.function("relay", ...)` and BLE GATT writes.
 pub fn encode_relay_command(

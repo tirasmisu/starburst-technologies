@@ -28,6 +28,7 @@ constexpr uint32_t MAX_PULSE_MS = 300000;
 const BleUuid serviceUuid("6e400001-7b4d-4d5a-9c5f-2d3f4a5b6c70");
 const BleUuid commandCharUuid("6e400002-7b4d-4d5a-9c5f-2d3f4a5b6c70");
 const BleUuid stateCharUuid("6e400003-7b4d-4d5a-9c5f-2d3f4a5b6c70");
+const BleUuid deviceInfoCharUuid("6e400004-7b4d-4d5a-9c5f-2d3f4a5b6c70");
 
 void onBleCommandReceived(const uint8_t* data, size_t len, const BlePeerDevice& peer, void* context);
 
@@ -46,6 +47,23 @@ BleCharacteristic stateChar(
     stateCharUuid,
     serviceUuid
 );
+
+BleCharacteristic deviceInfoChar(
+    "info",
+    BleCharacteristicProperty::READ,
+    deviceInfoCharUuid,
+    serviceUuid
+);
+
+// Single-account EEPROM ownership lock (magic "SBO1").
+struct OwnerLock {
+    uint32_t magic;
+    char owner[49];
+};
+constexpr int OWNER_LOCK_EEPROM_ADDR = 0;
+constexpr uint32_t OWNER_LOCK_MAGIC = 0x53424F31;
+OwnerLock ownerLock = { 0, "" };
+volatile bool bleInfoDirty = false;
 
 volatile bool bankStates[NUM_BANKS] = { false, false };
 bool lastLatchedStates[NUM_BANKS] = { false, false };
@@ -90,7 +108,38 @@ String telemetryJson = "{}";
 int relayMask = 0;
 int uptimeSec = 0;
 String resetReason = "unknown";
-String fwVersion = "0.13.0-starburst-robotoner";
+String fwVersion = "0.14.0-starburst-robotoner";
+
+void loadOwnerLock() {
+    EEPROM.get(OWNER_LOCK_EEPROM_ADDR, ownerLock);
+    if (ownerLock.magic != OWNER_LOCK_MAGIC) {
+        ownerLock.magic = 0;
+        ownerLock.owner[0] = '\0';
+    } else {
+        ownerLock.owner[sizeof(ownerLock.owner) - 1] = '\0';
+    }
+}
+
+void saveOwnerLock(const char* ownerId) {
+    ownerLock.magic = OWNER_LOCK_MAGIC;
+    if (ownerId && ownerId[0] != '\0') {
+        strncpy(ownerLock.owner, ownerId, sizeof(ownerLock.owner) - 1);
+        ownerLock.owner[sizeof(ownerLock.owner) - 1] = '\0';
+    } else {
+        ownerLock.magic = 0;
+        ownerLock.owner[0] = '\0';
+    }
+    EEPROM.put(OWNER_LOCK_EEPROM_ADDR, ownerLock);
+    bleInfoDirty = true;
+}
+
+void updateDeviceInfoChar() {
+    char buf[180];
+    snprintf(buf, sizeof(buf),
+        "{\"id\":\"%s\",\"kind\":\"copper_toner\",\"fw\":\"%s\",\"owner\":\"%s\"}",
+        System.deviceID().c_str(), fwVersion.c_str(), ownerLock.owner);
+    deviceInfoChar.setValue(buf);
+}
 
 // Long-range Copper Tone Generator (800/1000 Hz warble default, 577/720 Hz long-range warble, 577 Hz 5km locator, 1004 Hz ref, custom 60-4000 Hz)
 // Uses a dedicated thread to drive complementary 180° out-of-phase (push-pull) square waves on D3 (Tone +) & A3 (Tone -).
@@ -186,14 +235,14 @@ void toneWorker(void* param) {
 }
 
 void updateTelemetryJson() {
-    char buf[340];
+    char buf[400];
     snprintf(buf, sizeof(buf),
-        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\",\"rs\":%.0f,\"rq\":%.0f,\"gc\":%lu,\"i2c\":\"%s\",\"av\":\"%s\",\"tn\":\"%s\",\"tp\":\"%s\"}",
+        "{\"m\":%d,\"up\":%d,\"rr\":\"%s\",\"bp\":%.1f,\"bv\":%.2f,\"bs\":\"%s\",\"ps\":\"%s\",\"rs\":%.0f,\"rq\":%.0f,\"gc\":%lu,\"i2c\":\"%s\",\"av\":\"%s\",\"tn\":\"%s\",\"tp\":\"%s\",\"own\":\"%s\"}",
         relayMask, uptimeSec, resetReason.c_str(),
         batteryPct, batteryV, batteryState.c_str(), powerSource.c_str(),
         cellStrength, cellQuality, glitchCount,
         i2cDevices.c_str(), analogV.c_str(),
-        toneLabel.c_str(), tonePinName());
+        toneLabel.c_str(), tonePinName(), ownerLock.owner);
     telemetryJson = String(buf);
 }
 
@@ -367,6 +416,31 @@ int applyCommandCstr(const char* raw) {
 
     if (len == 0) {
         return -1;
+    }
+
+    if (strncmp(buf, "claim:", 6) == 0) {
+        const char* reqOwner = raw + 6; // Preserve case of account IDs
+        if (reqOwner[0] == '\0') {
+            return -1;
+        }
+        if (ownerLock.owner[0] != '\0' && strcmp(ownerLock.owner, reqOwner) != 0) {
+            return -4; // Locked to a different account
+        }
+        saveOwnerLock(reqOwner);
+        updateTelemetryJson();
+        return 1;
+    }
+
+    if (strncmp(buf, "unclaim:", 8) == 0) {
+        const char* reqOwner = raw + 8;
+        if (strcmp(buf, "unclaim:force") == 0 ||
+            ownerLock.owner[0] == '\0' ||
+            strcmp(ownerLock.owner, reqOwner) == 0) {
+            saveOwnerLock("");
+            updateTelemetryJson();
+            return 0;
+        }
+        return -4;
     }
 
     if (strcmp(buf, "ping") == 0 || strcmp(buf, "ping:beep") == 0) {
@@ -722,6 +796,7 @@ void onBleDisconnected(const BlePeerDevice& peer, void* context) {
 void setup() {
     Serial.begin(115200);
     resetReason = formatResetReason(System.resetReason());
+    loadOwnerLock();
 
     // Scan I2C before initializing loop.
     i2cDevices = scanI2cBus();
@@ -759,9 +834,11 @@ void setup() {
     BLE.onDisconnected(onBleDisconnected, nullptr);
     BLE.addCharacteristic(commandChar);
     BLE.addCharacteristic(stateChar);
+    BLE.addCharacteristic(deviceInfoChar);
 
     uint8_t initialMask = static_cast<uint8_t>(relayMask);
     stateChar.setValue(&initialMask, 1);
+    updateDeviceInfoChar();
 
     startBleAdvertising();
 
@@ -877,6 +954,11 @@ void loop() {
     if (bleReady && bleNeedsAdvertise) {
         bleNeedsAdvertise = false;
         startBleAdvertising();
+    }
+
+    if (bleReady && bleInfoDirty) {
+        bleInfoDirty = false;
+        updateDeviceInfoChar();
     }
 
     if (bleReady && bleStateDirty) {

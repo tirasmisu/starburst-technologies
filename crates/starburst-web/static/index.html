@@ -1258,22 +1258,31 @@
 
       if (status.battery) {
         const b = status.battery;
-        const pct = b.charge_pct != null && b.charge_pct >= 0 ? `${Math.round(b.charge_pct)}%` : 'No Battery';
+        const disconnected = b.state === 'disconnected' || b.charge_pct == null || b.charge_pct < 0;
         const volts = b.voltage != null ? `${b.voltage.toFixed(2)}V` : '';
         const st = b.state || '';
-        const eta = estimateRuntime(status.device_id, b.charge_pct, st);
-        const isLow = b.charge_pct != null && b.charge_pct >= 0 && b.charge_pct < 20;
-        batBadge.className = 'badge ' + (isLow ? 'mock' : (st === 'charging' || st === 'charged' ? 'live' : ''));
-        batBadge.textContent = `Battery: ${pct}${volts ? ' · ' + volts : ''}${st ? ' · ' + st : ''}${eta}`;
-        if (isLow) {
-          lowBatBanner.style.display = 'flex';
-          lowBatBanner.textContent = `⚠️ Low Battery Alert: ${status.name || status.device_id} is at ${Math.round(b.charge_pct)}% (${volts || '—'}, ${st || 'discharging'}). Charge soon to prevent LTE drops.`;
-        } else {
+        if (disconnected) {
+          batBadge.className = 'badge live';
+          batBadge.textContent = `⚡ USB Power${volts ? ' · ' + volts : ''}`;
           lowBatBanner.style.display = 'none';
+        } else {
+          const pctNum = Math.round(b.charge_pct);
+          const eta = estimateRuntime(status.device_id, b.charge_pct, st);
+          const isCharging = st === 'charging' || st === 'charged';
+          const isLow = pctNum < 20 && !isCharging;
+          const icon = isCharging ? '⚡' : (isLow ? '🪫' : '🔋');
+          batBadge.className = 'badge ' + (isLow ? 'mock' : (isCharging ? 'live' : ''));
+          batBadge.textContent = `${icon} ${pctNum}%${volts ? ' · ' + volts : ''}${st ? ' · ' + st : ''}${eta}`;
+          if (isLow) {
+            lowBatBanner.style.display = 'flex';
+            lowBatBanner.textContent = `⚠️ Low Battery Alert: ${status.name || status.device_id} is at ${pctNum}% (${volts || '—'}, ${st || 'discharging'}). Charge soon to prevent LTE drops.`;
+          } else {
+            lowBatBanner.style.display = 'none';
+          }
         }
       } else {
         batBadge.className = 'badge';
-        batBadge.textContent = 'Battery: —';
+        batBadge.textContent = '🔋 —';
         lowBatBanner.style.display = 'none';
       }
 
