@@ -77,6 +77,8 @@ double batteryPct = -1.0;
 double batteryV = 0.0;
 String batteryState = "unknown";
 String powerSource = "unknown";
+uint8_t batteryStateCode = 0;
+uint8_t powerSourceCode = 0;
 
 // Future hardware speaker / piezo buzzer pin. Set to a real GPIO (e.g. D5) once wired.
 #define BUZZER_PIN PIN_INVALID
@@ -93,7 +95,7 @@ int relayMask = 0;
 int uptimeSec = 0;
 unsigned long d0Glitches = 0;
 String resetReason = "unknown";
-String fwVersion = "0.13.1-starburst-vfl";
+String fwVersion = "0.14.0-starburst-vfl";
 
 void loadOwnerLock() {
     EEPROM.get(OWNER_LOCK_EEPROM_ADDR, ownerLock);
@@ -171,6 +173,119 @@ String formatPowerSource(int src) {
         case POWER_SOURCE_BATTERY: return "battery";
         default: return "unknown";
     }
+}
+
+uint8_t encodeBatteryStateCode(int state) {
+    switch (state) {
+        case BATTERY_STATE_CHARGING: return 1;
+        case BATTERY_STATE_CHARGED: return 2;
+        case BATTERY_STATE_DISCHARGING: return 3;
+        case BATTERY_STATE_DISCONNECTED: return 4;
+        case BATTERY_STATE_FAULT: return 5;
+        default: return 0;
+    }
+}
+
+uint8_t encodePowerSourceCode(int src) {
+    switch (src) {
+        case POWER_SOURCE_VIN: return 1;
+        case POWER_SOURCE_USB_HOST: return 2;
+        case POWER_SOURCE_USB_ADAPTER: return 3;
+        case POWER_SOURCE_USB_OTG: return 4;
+        case POWER_SOURCE_BATTERY: return 5;
+        default: return 0;
+    }
+}
+
+double estimateLiPoPctFromVoltage(double v) {
+    if (v <= 3.30) return 0.0;
+    if (v >= 4.20) return 100.0;
+    struct Pt { double v; double p; };
+    static constexpr Pt curve[] = {
+        { 3.30,   0.0 },
+        { 3.50,   6.0 },
+        { 3.60,  14.0 },
+        { 3.70,  28.0 },
+        { 3.80,  50.0 },
+        { 3.90,  68.0 },
+        { 4.00,  80.0 },
+        { 4.10,  92.0 },
+        { 4.20, 100.0 },
+    };
+    constexpr size_t n = sizeof(curve) / sizeof(curve[0]);
+    for (size_t i = 0; i + 1 < n; i++) {
+        if (v >= curve[i].v && v <= curve[i + 1].v) {
+            double t = (v - curve[i].v) / (curve[i + 1].v - curve[i].v);
+            return curve[i].p + t * (curve[i + 1].p - curve[i].p);
+        }
+    }
+    return -1.0;
+}
+
+void refreshBatteryTelemetry() {
+    int rawState = System.batteryState();
+    int rawSrc = System.powerSource();
+    double rawV = fuel.getVCell();
+    double sysPct = System.batteryCharge();
+
+    double resolvedPct = -1.0;
+    if (sysPct >= 0.0 && sysPct <= 105.0) {
+        resolvedPct = sysPct;
+    } else if (rawState != BATTERY_STATE_DISCONNECTED || rawSrc == POWER_SOURCE_BATTERY) {
+        double fgSoc = fuel.getNormalizedSoC();
+        if (fgSoc > 0.0 && fgSoc <= 105.0) {
+            resolvedPct = fgSoc;
+        } else if (rawV >= 3.00 && rawV <= 4.35) {
+            resolvedPct = estimateLiPoPctFromVoltage(rawV);
+        }
+    }
+
+    if (resolvedPct >= 0.0) {
+        if (resolvedPct > 100.0) resolvedPct = 100.0;
+        if (rawState == BATTERY_STATE_UNKNOWN && rawSrc == POWER_SOURCE_BATTERY) {
+            rawState = BATTERY_STATE_DISCHARGING;
+        }
+    } else if (rawState == BATTERY_STATE_DISCONNECTED && rawSrc != POWER_SOURCE_BATTERY) {
+        resolvedPct = -1.0;
+    }
+
+    batteryPct = resolvedPct;
+    batteryV = (rawV > 0.1 && rawV < 6.0) ? rawV : 0.0;
+    batteryStateCode = encodeBatteryStateCode(rawState);
+    powerSourceCode = encodePowerSourceCode(rawSrc);
+    batteryState = formatBatteryState(rawState);
+    powerSource = formatPowerSource(rawSrc);
+}
+
+// 7-byte BLE state packet (byte 0 = relayMask for 100% backwards compatibility):
+// [0]=relayMask, [1]=batPct(0-100|0xFF), [2..3]=batMv(LE), [4]=batStateCode, [5]=powerSourceCode, [6]=cellPct(0-100|0xFF)
+void publishBleState() {
+    uint8_t pkt[7];
+    pkt[0] = static_cast<uint8_t>(relayMask);
+    if (batteryPct >= 0.0 && batteryPct <= 100.0) {
+        int rounded = static_cast<int>(batteryPct + 0.5);
+        if (rounded < 0) rounded = 0;
+        if (rounded > 100) rounded = 100;
+        pkt[1] = static_cast<uint8_t>(rounded);
+    } else {
+        pkt[1] = 0xFF;
+    }
+    uint16_t mv = (batteryV > 0.1 && batteryV < 6.5)
+        ? static_cast<uint16_t>(batteryV * 1000.0 + 0.5)
+        : 0;
+    pkt[2] = static_cast<uint8_t>(mv & 0xFF);
+    pkt[3] = static_cast<uint8_t>((mv >> 8) & 0xFF);
+    pkt[4] = batteryStateCode;
+    pkt[5] = powerSourceCode;
+    if (cellStrength >= 0.0 && cellStrength <= 100.0) {
+        int sig = static_cast<int>(cellStrength + 0.5);
+        if (sig < 0) sig = 0;
+        if (sig > 100) sig = 100;
+        pkt[6] = static_cast<uint8_t>(sig);
+    } else {
+        pkt[6] = 0xFF;
+    }
+    stateChar.setValue(pkt, sizeof(pkt));
 }
 
 String formatResetReason(int reason) {
@@ -394,8 +509,11 @@ void setup() {
     BLE.addCharacteristic(stateChar);
     BLE.addCharacteristic(deviceInfoChar);
 
-    uint8_t initialMask = static_cast<uint8_t>(relayMask);
-    stateChar.setValue(&initialMask, 1);
+    fuel.begin();
+    refreshBatteryTelemetry();
+    updateTelemetryJson();
+
+    publishBleState();
     updateDeviceInfoChar();
 
     startBleAdvertising();
@@ -403,12 +521,6 @@ void setup() {
     bleReady = true;
     bleStateDirty = false;
     bleNeedsAdvertise = false;
-
-    batteryPct = System.batteryCharge();
-    batteryV = fuel.getVCell();
-    batteryState = formatBatteryState(System.batteryState());
-    powerSource = formatPowerSource(System.powerSource());
-    updateTelemetryJson();
 
     if (batteryPct >= 0.0 && batteryPct < 10.0 && batteryV > 0.5 && batteryV < 3.70) {
         cellularEnabled = false;
@@ -476,12 +588,14 @@ void loop() {
     }
 
     static system_tick_t lastBeatMs = 0;
+    static system_tick_t lastBleTelMs = 0;
+    static int lastBlePct = -2;
+    static uint8_t lastBleBatState = 255;
+    static uint8_t lastBlePwrSrc = 255;
+    static int lastBleCell = -2;
     if (now - lastBeatMs >= 2000) {
         lastBeatMs = now;
-        batteryPct = System.batteryCharge();
-        batteryV = fuel.getVCell();
-        batteryState = formatBatteryState(System.batteryState());
-        powerSource = formatPowerSource(System.powerSource());
+        refreshBatteryTelemetry();
         if (Cellular.ready()) {
             CellularSignal sig = Cellular.RSSI();
             cellStrength = sig.getStrength();
@@ -491,6 +605,21 @@ void loop() {
             cellQuality = -1.0;
         }
         updateTelemetryJson();
+
+        int curPct = (batteryPct >= 0.0) ? static_cast<int>(batteryPct + 0.5) : -1;
+        int curCell = (cellStrength >= 0.0) ? static_cast<int>(cellStrength + 0.5) : -1;
+        bool telChanged = (curPct != lastBlePct)
+            || (batteryStateCode != lastBleBatState)
+            || (powerSourceCode != lastBlePwrSrc)
+            || (abs(curCell - lastBleCell) >= 5);
+        if (bleReady && (telChanged || (BLE.connected() && (now - lastBleTelMs) >= 10000))) {
+            lastBlePct = curPct;
+            lastBleBatState = batteryStateCode;
+            lastBlePwrSrc = powerSourceCode;
+            lastBleCell = curCell;
+            lastBleTelMs = now;
+            bleStateDirty = true;
+        }
 
         if (!cellularEnabled && (batteryPct >= 10.0 || batteryV >= 3.72 || batteryPct < 0.0)) {
             cellularEnabled = true;
@@ -553,7 +682,6 @@ void loop() {
 
     if (bleReady && bleStateDirty) {
         bleStateDirty = false;
-        uint8_t maskByte = static_cast<uint8_t>(relayMask);
-        stateChar.setValue(&maskByte, 1);
+        publishBleState();
     }
 }
